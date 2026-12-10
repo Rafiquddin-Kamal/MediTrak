@@ -1,4 +1,5 @@
 using MediTrack.Web.Data;
+using MediTrack.Web.Infrastructure;
 using MediTrack.Web.Models;
 using MediTrack.Web.Repositories;
 using MediTrack.Web.Services;
@@ -15,10 +16,20 @@ builder.Services.Configure<MongoDbSettings>(builder.Configuration.GetSection("Mo
 // MongoClient is thread-safe and meant to be reused, so the context is a singleton.
 builder.Services.AddSingleton<MongoDbContext>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IEncounterRepository, EncounterRepository>();
+builder.Services.AddScoped<IMedicalHistoryRepository, MedicalHistoryRepository>();
 
 // ---------- Business logic ----------
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+
+// F8 – Patient Health Record & Medical History
+builder.Services.AddSingleton(TimeProvider.System);   // injectable clock, so the 24-hour rule can be unit-tested
+builder.Services.AddScoped<IRecordAccessPolicy, DefaultRecordAccessPolicy>();   // replaced by F12 (consent)
+builder.Services.AddScoped<IHealthRecordService, HealthRecordService>();
+
+// Display times in the clinic's time zone (stored in UTC).
+builder.Services.AddSingleton(new ClinicTime(builder.Configuration["Clinic:TimeZone"] ?? "Asia/Dhaka"));
 
 // ---------- Authentication (cookie based) ----------
 builder.Services
@@ -55,7 +66,7 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Creates the unique email index and, in Development only, a demo user.
+// Checks the MongoDB cluster connection, creates indexes and, in Development only, demo data.
 await DbSeeder.SeedAsync(app.Services, app.Configuration, app.Environment.IsDevelopment());
 
 app.MapControllerRoute(

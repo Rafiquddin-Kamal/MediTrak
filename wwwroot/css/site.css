@@ -7,3 +7,44 @@
 #loginForm .form-control:focus {
     box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15);
 }
+
+/* ---------- F8 health record ---------- */
+
+.timeline {
+    border-left: 2px solid #dee2e6;
+    margin-left: 0.5rem;
+}
+
+.timeline-item {
+    position: relative;
+    padding: 0 0 1rem 1.25rem;
+}
+
+.timeline-item::before {
+    content: "";
+    position: absolute;
+    left: -0.4rem;
+    top: 0.35rem;
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+    background: #0d6efd;
+}
+
+.notes {
+    white-space: pre-line;
+}
+
+.vital {
+    background: #f8f9fa;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    font-weight: 600;
+}
+
+.vital span {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: #6c757d;
+}

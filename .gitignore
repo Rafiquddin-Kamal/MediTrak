@@ -5,3 +5,12 @@ obj/
 *.user
 *.suo
 appsettings.*.local.json
+
+# Windows download markers copied through WSL
+*:Zone.Identifier
+
+# Local secrets
+.env
+
+# Test run logs
+tests/logs/

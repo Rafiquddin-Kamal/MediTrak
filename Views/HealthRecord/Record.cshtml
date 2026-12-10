@@ -1,0 +1,195 @@
+@model PatientRecordViewModel
+@{
+    ViewData["Title"] = Model.IsOwnRecord ? "My health record" : $"Health record – {Model.PatientName}";
+    var historyCount = Model.Allergies.Count + Model.ChronicConditions.Count + Model.Surgeries.Count;
+}
+
+<partial name="_StatusMessage" />
+
+@if (Model.CanWrite)
+{
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb small">
+            <li class="breadcrumb-item"><a asp-action="Patients">Patient records</a></li>
+            <li class="breadcrumb-item active" aria-current="page">@Model.PatientName</li>
+        </ol>
+    </nav>
+}
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+            <h1 class="h4 mb-1">@(Model.IsOwnRecord ? "My health record" : Model.PatientName)</h1>
+            <div class="text-muted small">@Model.PatientName · @Model.PatientEmail</div>
+        </div>
+        @if (Model.CanWrite)
+        {
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-primary" asp-action="NewVisit" asp-route-patientId="@Model.PatientId">+ New visit</a>
+                <div class="dropdown">
+                    <button class="btn btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        + Add history
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><a class="dropdown-item" asp-action="AddHistory" asp-route-patientId="@Model.PatientId" asp-route-type="Allergy">Allergy</a></li>
+                        <li><a class="dropdown-item" asp-action="AddHistory" asp-route-patientId="@Model.PatientId" asp-route-type="ChronicCondition">Chronic condition</a></li>
+                        <li><a class="dropdown-item" asp-action="AddHistory" asp-route-patientId="@Model.PatientId" asp-route-type="Surgery">Surgery</a></li>
+                    </ul>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@* Allergy banner: always visible above the tabs so nobody prescribes without seeing it. *@
+@if (Model.ActiveAllergies.Count > 0)
+{
+    <div class="alert alert-danger d-flex flex-wrap align-items-center gap-2" role="alert">
+        <strong class="me-1">Allergies:</strong>
+        @foreach (var allergy in Model.ActiveAllergies)
+        {
+            var badge = allergy.Severity switch { "Severe" => "bg-danger", "Moderate" => "bg-warning text-dark", _ => "bg-secondary" };
+            <span class="badge @badge" title="@(allergy.Reaction ?? "No reaction recorded")">
+                @allergy.Description · @allergy.Severity
+            </span>
+        }
+    </div>
+}
+else
+{
+    <div class="alert alert-secondary py-2 small">No known active allergies.</div>
+}
+
+<ul class="nav nav-tabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#timeline" type="button" role="tab">Timeline</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#visits" type="button" role="tab">
+            Visits <span class="badge text-bg-light">@Model.Encounters.Count</span>
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#history" type="button" role="tab">
+            Medical history <span class="badge text-bg-light">@historyCount</span>
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content bg-white border border-top-0 rounded-bottom p-3 mb-4">
+
+    @* ---------------- Timeline ---------------- *@
+    <div class="tab-pane fade show active" id="timeline" role="tabpanel">
+        @if (Model.Timeline.Count == 0)
+        {
+            <p class="text-muted mb-0">Nothing recorded yet.</p>
+        }
+        else
+        {
+            <ul class="list-unstyled timeline mb-0">
+                @foreach (var item in Model.Timeline)
+                {
+                    var kindBadge = item.Kind switch
+                    {
+                        "Visit" => "text-bg-primary",
+                        "Allergy" => "text-bg-danger",
+                        "Chronic condition" => "text-bg-warning",
+                        _ => "text-bg-info"
+                    };
+                    <li class="timeline-item @(item.IsResolved ? "opacity-50" : "")">
+                        <div class="small text-muted">@item.Date</div>
+                        <div>
+                            <span class="badge @kindBadge me-1">@item.Kind</span>
+                            @if (item.EncounterId is not null)
+                            {
+                                <a asp-action="Visit" asp-route-id="@item.EncounterId">@item.Title</a>
+                            }
+                            else
+                            {
+                                <span>@item.Title</span>
+                            }
+                            @if (item.IsResolved)
+                            {
+                                <span class="badge text-bg-secondary ms-1">Resolved</span>
+                            }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(item.Detail))
+                        {
+                            <div class="small">@item.Detail</div>
+                        }
+                        <div class="small text-muted">Recorded by @item.RecordedBy</div>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+
+    @* ---------------- Visits ---------------- *@
+    <div class="tab-pane fade" id="visits" role="tabpanel">
+        @if (Model.Encounters.Count == 0)
+        {
+            <p class="text-muted mb-0">No visits recorded yet.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Doctor</th>
+                            <th>Chief complaint</th>
+                            <th>Diagnosis</th>
+                            <th>Record</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var visit in Model.Encounters)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@visit.VisitDate</td>
+                                <td>@visit.DoctorName</td>
+                                <td>@visit.ChiefComplaint</td>
+                                <td>@visit.Diagnosis</td>
+                                <td class="small">
+                                    @if (visit.IsLocked)
+                                    {
+                                        <span class="badge text-bg-secondary">Locked</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-success">Editable</span>
+                                        <div class="text-muted">until @visit.EditableUntil</div>
+                                    }
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    <a class="btn btn-sm btn-outline-secondary" asp-action="Visit" asp-route-id="@visit.Id">View</a>
+                                    @if (visit.CanEdit)
+                                    {
+                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditVisit" asp-route-id="@visit.Id">Edit</a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    @* ---------------- Medical history ---------------- *@
+    <div class="tab-pane fade" id="history" role="tabpanel">
+        <partial name="_HistorySection" model='new HistorySectionViewModel("Allergies", HistoryItemType.Allergy, Model.Allergies, Model.PatientId, Model.CanWrite)' />
+        <partial name="_HistorySection" model='new HistorySectionViewModel("Chronic conditions", HistoryItemType.ChronicCondition, Model.ChronicConditions, Model.PatientId, Model.CanWrite)' />
+        <partial name="_HistorySection" model='new HistorySectionViewModel("Surgeries", HistoryItemType.Surgery, Model.Surgeries, Model.PatientId, Model.CanWrite)' />
+        <p class="small text-muted mb-0">
+            Entries can be corrected by the doctor who recorded them within 24 hours. After that they are locked;
+            a doctor can mark an entry as resolved, and it stays in the history.
+        </p>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/health-record.js" asp-append-version="true"></script>
+}

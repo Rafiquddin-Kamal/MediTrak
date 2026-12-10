@@ -1,5 +1,7 @@
 using MediTrack.Web.Data;
 using MediTrack.Web.Models;
+using System.Text.RegularExpressions;
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace MediTrack.Web.Repositories;
@@ -19,6 +21,27 @@ public class UserRepository : IUserRepository
 
     public async Task<User?> GetByIdAsync(string id) =>
         await _users.Find(u => u.Id == id).FirstOrDefaultAsync();
+
+    public Task<List<User>> SearchByRoleAsync(Role role, string? query, int limit)
+    {
+        var filter = Builders<User>.Filter.And(
+            Builders<User>.Filter.Eq(u => u.Role, role),
+            Builders<User>.Filter.Eq(u => u.IsActive, true));
+
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            // Escape the user's text so characters like "." or "(" are matched literally.
+            var pattern = new BsonRegularExpression(Regex.Escape(query.Trim()), "i");
+            filter &= Builders<User>.Filter.Or(
+                Builders<User>.Filter.Regex(u => u.Name, pattern),
+                Builders<User>.Filter.Regex(u => u.Email, pattern));
+        }
+
+        return _users.Find(filter)
+                     .SortBy(u => u.Name)
+                     .Limit(limit)
+                     .ToListAsync();
+    }
 
     /// <summary>Throws MongoWriteException (DuplicateKey) if the email already exists.</summary>
     public Task CreateAsync(User user) => _users.InsertOneAsync(user);

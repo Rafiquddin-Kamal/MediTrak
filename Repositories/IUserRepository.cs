@@ -6,6 +6,9 @@ public interface IUserRepository
 {
     Task<User?> GetByEmailAsync(string normalizedEmail);
     Task<User?> GetByIdAsync(string id);
+
+    /// <summary>Active users with the given role whose name or email contains <paramref name="query"/> (case-insensitive).</summary>
+    Task<List<User>> SearchByRoleAsync(Role role, string? query, int limit);
     Task CreateAsync(User user);
     Task UpdateAsync(User user);
 }

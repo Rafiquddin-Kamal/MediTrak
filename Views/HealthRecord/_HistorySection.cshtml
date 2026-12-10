@@ -1,0 +1,93 @@
+@model HistorySectionViewModel
+@{
+    var isAllergy = Model.Type == HistoryItemType.Allergy;
+}
+
+<section class="mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 mb-0">@Model.Title</h2>
+        @if (Model.CanWrite)
+        {
+            <a class="btn btn-sm btn-outline-primary" asp-action="AddHistory"
+               asp-route-patientId="@Model.PatientId" asp-route-type="@Model.Type">+ Add</a>
+        }
+    </div>
+
+    @if (Model.Rows.Count == 0)
+    {
+        <p class="small text-muted">None recorded.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Description</th>
+                        @if (isAllergy)
+                        {
+                            <th>Severity</th>
+                            <th>Reaction</th>
+                        }
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th>Recorded by</th>
+                        @if (Model.CanWrite)
+                        {
+                            <th></th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        <tr class="@(row.IsResolved ? "text-muted" : "")">
+                            <td>
+                                @row.Description
+                                @if (!string.IsNullOrWhiteSpace(row.Notes))
+                                {
+                                    <div class="small text-muted">@row.Notes</div>
+                                }
+                            </td>
+                            @if (isAllergy)
+                            {
+                                <td>@row.Severity</td>
+                                <td>@row.Reaction</td>
+                            }
+                            <td class="text-nowrap">@(row.OnsetDate ?? "—")</td>
+                            <td>
+                                @if (row.IsResolved)
+                                {
+                                    <span class="badge text-bg-secondary">Resolved</span>
+                                    <div class="small">@row.ResolvedInfo</div>
+                                }
+                                else
+                                {
+                                    <span class="badge text-bg-success">Active</span>
+                                }
+                            </td>
+                            <td class="small">@row.RecordedBy<br /><span class="text-muted">@row.RecordedOn</span></td>
+                            @if (Model.CanWrite)
+                            {
+                                <td class="text-end text-nowrap">
+                                    @if (row.CanEdit)
+                                    {
+                                        <a class="btn btn-sm btn-outline-primary" asp-action="EditHistory" asp-route-id="@row.Id">Edit</a>
+                                    }
+                                    @if (row.CanResolve)
+                                    {
+                                        <form asp-action="ResolveHistory" asp-route-id="@row.Id" method="post" class="d-inline"
+                                              data-confirm="Mark &quot;@row.Description&quot; as resolved? It will stay in the history.">
+                                            <input type="hidden" name="patientId" value="@Model.PatientId" />
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary">Resolve</button>
+                                        </form>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

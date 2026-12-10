@@ -1,0 +1,143 @@
+@model EncounterFormViewModel
+@inject MediTrack.Web.Infrastructure.ClinicTime ClinicTime
+@{
+    var isEdit = Model.Id is not null;
+    ViewData["Title"] = isEdit ? "Edit visit" : "New visit";
+    var formErrors = ViewData.ModelState[string.Empty]?.Errors;
+    var maxVisit = ClinicTime.NowLocal.AddMinutes(5).ToString("yyyy-MM-ddTHH:mm");
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-action="Record" asp-route-id="@Model.PatientId">@Model.PatientName</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@ViewData["Title"]</li>
+    </ol>
+</nav>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body p-4">
+        <h1 class="h4 mb-1">@ViewData["Title"]</h1>
+        <p class="text-muted small mb-3">
+            Patient: <strong>@Model.PatientName</strong>
+            @if (isEdit)
+            {
+                <span> · You can edit this record until <strong>@Model.EditableUntil</strong>.</span>
+            }
+            else
+            {
+                <span> · After saving, you can correct this record for 24 hours; then it is locked.</span>
+            }
+        </p>
+
+        @if (formErrors is { Count: > 0 })
+        {
+            <div class="alert alert-danger py-2" role="alert">
+                @foreach (var error in formErrors)
+                {
+                    <div>@error.ErrorMessage</div>
+                }
+            </div>
+        }
+
+        <form asp-action="@(isEdit ? "EditVisit" : "NewVisit")" asp-route-id="@Model.Id" method="post"
+              class="needs-validation" novalidate>
+            <input type="hidden" asp-for="PatientId" />
+
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label asp-for="VisitDate" class="form-label"></label>
+                    <input asp-for="VisitDate" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}"
+                           max="@maxVisit" class="form-control" required />
+                    <span asp-validation-for="VisitDate" class="text-danger small"></span>
+                </div>
+                <div class="col-md-8">
+                    <label asp-for="ChiefComplaint" class="form-label"></label>
+                    <input asp-for="ChiefComplaint" class="form-control" maxlength="200" required
+                           placeholder="e.g. Fever and sore throat for 3 days" />
+                    <span asp-validation-for="ChiefComplaint" class="text-danger small"></span>
+                </div>
+
+                <div class="col-12">
+                    <h2 class="h6 text-uppercase text-muted mt-2 mb-0">Vital signs <span class="text-lowercase fw-normal">(optional)</span></h2>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label asp-for="TemperatureC" class="form-label small"></label>
+                    <input asp-for="TemperatureC" type="number" step="0.1" min="30" max="45" class="form-control" />
+                    <span asp-validation-for="TemperatureC" class="text-danger small"></span>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label asp-for="PulseBpm" class="form-label small"></label>
+                    <input asp-for="PulseBpm" type="number" min="20" max="250" class="form-control" />
+                    <span asp-validation-for="PulseBpm" class="text-danger small"></span>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label asp-for="SystolicBp" class="form-label small"></label>
+                    <input asp-for="SystolicBp" type="number" min="50" max="260" class="form-control" />
+                    <span asp-validation-for="SystolicBp" class="text-danger small"></span>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label asp-for="DiastolicBp" class="form-label small"></label>
+                    <input asp-for="DiastolicBp" type="number" min="30" max="160" class="form-control" />
+                    <span asp-validation-for="DiastolicBp" class="text-danger small"></span>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label asp-for="RespiratoryRate" class="form-label small"></label>
+                    <input asp-for="RespiratoryRate" type="number" min="5" max="60" class="form-control" />
+                    <span asp-validation-for="RespiratoryRate" class="text-danger small"></span>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label asp-for="SpO2" class="form-label small"></label>
+                    <input asp-for="SpO2" type="number" min="50" max="100" class="form-control" />
+                    <span asp-validation-for="SpO2" class="text-danger small"></span>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label asp-for="WeightKg" class="form-label small"></label>
+                    <input asp-for="WeightKg" type="number" step="0.1" min="0.5" max="400" class="form-control" />
+                    <span asp-validation-for="WeightKg" class="text-danger small"></span>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label asp-for="HeightCm" class="form-label small"></label>
+                    <input asp-for="HeightCm" type="number" step="0.1" min="30" max="250" class="form-control" />
+                    <span asp-validation-for="HeightCm" class="text-danger small"></span>
+                </div>
+                <div class="col-6 col-md-2">
+                    <span class="form-label small d-block">BMI</span>
+                    <div class="form-control-plaintext" id="bmiPreview">—</div>
+                </div>
+
+                <div class="col-12">
+                    <h2 class="h6 text-uppercase text-muted mt-2 mb-0">Assessment</h2>
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="DiagnosisCode" class="form-label"></label>
+                    <input asp-for="DiagnosisCode" class="form-control text-uppercase" required
+                           pattern="@ClinicalCodes.Icd10Pattern" placeholder="J06.9" />
+                    <div class="invalid-feedback">Enter a valid ICD-10 code, for example J06.9.</div>
+                    <span asp-validation-for="DiagnosisCode" class="text-danger small"></span>
+                </div>
+                <div class="col-md-9">
+                    <label asp-for="DiagnosisDescription" class="form-label"></label>
+                    <input asp-for="DiagnosisDescription" class="form-control" maxlength="200" required
+                           placeholder="e.g. Acute upper respiratory infection" />
+                    <span asp-validation-for="DiagnosisDescription" class="text-danger small"></span>
+                </div>
+                <div class="col-12">
+                    <label asp-for="Notes" class="form-label"></label>
+                    <textarea asp-for="Notes" class="form-control" rows="6" maxlength="4000" required
+                              placeholder="History, examination findings, plan…"></textarea>
+                    <span asp-validation-for="Notes" class="text-danger small"></span>
+                </div>
+            </div>
+
+            <div class="d-flex gap-2 mt-4">
+                <button type="submit" class="btn btn-primary">@(isEdit ? "Save changes" : "Save visit")</button>
+                <a class="btn btn-outline-secondary"
+                   href="@(isEdit ? Url.Action("Visit", new { id = Model.Id }) : Url.Action("Record", new { id = Model.PatientId }))">Cancel</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/health-record.js" asp-append-version="true"></script>
+}

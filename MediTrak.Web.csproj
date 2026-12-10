@@ -5,6 +5,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>MediTrack.Web</RootNamespace>
+    <!-- Lets each developer keep the MongoDB connection string in user-secrets (outside the repo). -->
+    <UserSecretsId>53ba1649-d3ff-492f-8528-8f5e6bc499c4</UserSecretsId>
+    <!-- The unit tests are a separate project; keep their files out of the web app. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;TestResults/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

@@ -9,5 +9,13 @@
             You are signed in as <strong>@User.FindFirstValue(ClaimTypes.Role)</strong>
             (@User.FindFirstValue(ClaimTypes.Email)).
         </p>
+        @if (User.IsInRole("Doctor"))
+        {
+            <a class="btn btn-primary mt-3" asp-controller="HealthRecord" asp-action="Patients">Open patient records</a>
+        }
+        @if (User.IsInRole("Patient"))
+        {
+            <a class="btn btn-primary mt-3" asp-controller="HealthRecord" asp-action="Index">View my health record</a>
+        }
     </div>
 </div>

@@ -1,0 +1,46 @@
+@model PatientSearchViewModel
+@{
+    ViewData["Title"] = "Patient records";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <h1 class="h4 mb-0">Patient records</h1>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <form asp-action="Patients" method="get" class="row g-2 align-items-end" role="search">
+            <div class="col-sm-9">
+                <label asp-for="Query" class="form-label"></label>
+                <input asp-for="Query" class="form-control" placeholder="e.g. Rahman or patient@meditrack.local" autofocus />
+            </div>
+            <div class="col-sm-3 d-grid">
+                <button type="submit" class="btn btn-primary">Search</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (Model.Results.Count == 0)
+{
+    <p class="text-muted">No patients found@(string.IsNullOrWhiteSpace(Model.Query) ? "." : $" for \"{Model.Query}\".")</p>
+}
+else
+{
+    <div class="card border-0 shadow-sm">
+        <div class="list-group list-group-flush">
+            @foreach (var patient in Model.Results)
+            {
+                <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center"
+                   asp-action="Record" asp-route-id="@patient.Id">
+                    <span>
+                        <span class="fw-semibold">@patient.Name</span><br />
+                        <span class="small text-muted">@patient.Email</span>
+                    </span>
+                    <span class="small text-primary">Open record ›</span>
+                </a>
+            }
+        </div>
+    </div>
+    <p class="small text-muted mt-2">Showing up to 25 patients. Refine the search to narrow the list.</p>
+}

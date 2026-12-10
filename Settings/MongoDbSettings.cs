@@ -1,9 +1,30 @@
 namespace MediTrack.Web.Settings;
 
-/// <summary>Bound from the "MongoDb" section of appsettings.json (or user secrets).</summary>
+/// <summary>
+/// Bound from the "MongoDb" section of configuration.
+/// The connection string is a secret: set it with user-secrets (development) or the
+/// environment variable MongoDb__ConnectionString (deployment), never in appsettings.json.
+/// </summary>
 public class MongoDbSettings
 {
+    /// <summary>e.g. mongodb+srv://USER:PASSWORD@cluster0.xxxxx.mongodb.net/?retryWrites=true&amp;w=majority</summary>
     public string ConnectionString { get; set; } = string.Empty;
-    public string DatabaseName { get; set; } = string.Empty;
+
+    public string DatabaseName { get; set; } = "meditrack";
+
+    /// <summary>Shown in the cluster's logs and Atlas metrics, so the team can see which app connected.</summary>
+    public string ApplicationName { get; set; } = "MediTrak";
+
+    /// <summary>
+    /// Pin MongoDB's Stable API v1 (recommended by Atlas). Requires MongoDB 5.0+;
+    /// set to false only for an older local server.
+    /// </summary>
+    public bool UseStableApi { get; set; } = true;
+
+    /// <summary>How long to wait for the cluster before giving up (the driver default is 30 s).</summary>
+    public int ServerSelectionTimeoutSeconds { get; set; } = 10;
+
     public string UsersCollectionName { get; set; } = "users";
+    public string EncountersCollectionName { get; set; } = "encounters";
+    public string MedicalHistoryCollectionName { get; set; } = "medicalHistory";
 }

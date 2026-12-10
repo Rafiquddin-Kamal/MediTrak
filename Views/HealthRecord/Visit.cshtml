@@ -1,0 +1,80 @@
+@model EncounterDetailsViewModel
+@{
+    ViewData["Title"] = $"Visit – {Model.VisitDate}";
+    var v = Model.Vitals;
+}
+
+<partial name="_StatusMessage" />
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a asp-action="Record" asp-route-id="@Model.PatientId">@Model.PatientName</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Visit @Model.VisitDate</li>
+    </ol>
+</nav>
+
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+            <div>
+                <h1 class="h4 mb-1">@Model.DiagnosisDescription <span class="text-muted fs-6">(@Model.DiagnosisCode)</span></h1>
+                <div class="text-muted small">@Model.VisitDate · @Model.DoctorName</div>
+            </div>
+            <div class="text-end">
+                @if (Model.IsLocked)
+                {
+                    <span class="badge text-bg-secondary">Locked</span>
+                }
+                else
+                {
+                    <span class="badge text-bg-success">Editable until @Model.EditableUntil</span>
+                }
+                @if (Model.CanEdit)
+                {
+                    <div class="mt-2">
+                        <a class="btn btn-sm btn-primary" asp-action="EditVisit" asp-route-id="@Model.Id">Edit visit</a>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <h2 class="h6 text-uppercase text-muted">Chief complaint</h2>
+        <p>@Model.ChiefComplaint</p>
+
+        <h2 class="h6 text-uppercase text-muted">Clinical notes</h2>
+        <p class="notes">@Model.Notes</p>
+
+        <h2 class="h6 text-uppercase text-muted">Vital signs</h2>
+        @if (v.IsEmpty)
+        {
+            <p class="text-muted">No vital signs recorded.</p>
+        }
+        else
+        {
+            <div class="row row-cols-2 row-cols-md-4 g-2 mb-3">
+                @if (v.TemperatureC.HasValue) { <div class="col"><div class="vital"><span>Temperature</span>@v.TemperatureC °C</div></div> }
+                @if (v.PulseBpm.HasValue) { <div class="col"><div class="vital"><span>Pulse</span>@v.PulseBpm bpm</div></div> }
+                @if (v.SystolicBp.HasValue) { <div class="col"><div class="vital"><span>Blood pressure</span>@v.SystolicBp/@v.DiastolicBp mmHg</div></div> }
+                @if (v.RespiratoryRate.HasValue) { <div class="col"><div class="vital"><span>Respiratory rate</span>@v.RespiratoryRate /min</div></div> }
+                @if (v.SpO2.HasValue) { <div class="col"><div class="vital"><span>SpO₂</span>@v.SpO2 %</div></div> }
+                @if (v.WeightKg.HasValue) { <div class="col"><div class="vital"><span>Weight</span>@v.WeightKg kg</div></div> }
+                @if (v.HeightCm.HasValue) { <div class="col"><div class="vital"><span>Height</span>@v.HeightCm cm</div></div> }
+                @if (v.Bmi.HasValue) { <div class="col"><div class="vital"><span>BMI</span>@v.Bmi</div></div> }
+            </div>
+        }
+
+        <p class="small text-muted mb-0">
+            <span>Recorded @Model.CreatedAt</span>
+            @if (Model.UpdatedAt is not null)
+            {
+                <span> · last edited @Model.UpdatedAt</span>
+            }
+        </p>
+        @if (Model.EditBlockedReason is not null)
+        {
+            <p class="small text-muted mb-0">@Model.EditBlockedReason</p>
+        }
+    </div>
+</div>
+
+<a class="btn btn-outline-secondary" asp-action="Record" asp-route-id="@Model.PatientId">‹ Back to record</a>

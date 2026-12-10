@@ -1,0 +1,116 @@
+@model HistoryItemFormViewModel
+@inject MediTrack.Web.Infrastructure.ClinicTime ClinicTime
+@{
+    var isEdit = Model.Id is not null;
+    var typeName = Model.Type switch
+    {
+        HistoryItemType.Allergy => "allergy",
+        HistoryItemType.ChronicCondition => "chronic condition",
+        _ => "surgery"
+    };
+    ViewData["Title"] = isEdit ? $"Edit {typeName}" : "Add medical history";
+    var formErrors = ViewData.ModelState[string.Empty]?.Errors;
+    var today = ClinicTime.NowLocal.ToString("yyyy-MM-dd");
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a href="@Url.Action("Record", new { id = Model.PatientId })#history">@Model.PatientName</a></li>
+        <li class="breadcrumb-item active" aria-current="page">@ViewData["Title"]</li>
+    </ol>
+</nav>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="h4 mb-1">@ViewData["Title"]</h1>
+                <p class="text-muted small mb-3">
+                    Patient: <strong>@Model.PatientName</strong>
+                    @if (isEdit)
+                    {
+                        <span> · You can correct this entry until <strong>@Model.EditableUntil</strong>.</span>
+                    }
+                </p>
+
+                @if (formErrors is { Count: > 0 })
+                {
+                    <div class="alert alert-danger py-2" role="alert">
+                        @foreach (var error in formErrors)
+                        {
+                            <div>@error.ErrorMessage</div>
+                        }
+                    </div>
+                }
+
+                <form asp-action="@(isEdit ? "EditHistory" : "AddHistory")" asp-route-id="@Model.Id" method="post"
+                      class="needs-validation" novalidate>
+                    <input type="hidden" asp-for="PatientId" />
+
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label asp-for="Type" class="form-label"></label>
+                            @if (isEdit)
+                            {
+                                @* The type of an existing entry cannot change. *@
+                                <input type="hidden" asp-for="Type" />
+                                <input class="form-control" value="@typeName" disabled />
+                            }
+                            else
+                            {
+                                <select asp-for="Type" class="form-select">
+                                    <option value="Allergy">Allergy</option>
+                                    <option value="ChronicCondition">Chronic condition</option>
+                                    <option value="Surgery">Surgery</option>
+                                </select>
+                            }
+                        </div>
+                        <div class="col-md-7">
+                            <label asp-for="Description" class="form-label"></label>
+                            <input asp-for="Description" class="form-control" maxlength="150" required
+                                   placeholder="e.g. Penicillin · Hypertension · Appendectomy" />
+                            <span asp-validation-for="Description" class="text-danger small"></span>
+                        </div>
+
+                        <div class="col-md-5" data-allergy-only>
+                            <label asp-for="Severity" class="form-label"></label>
+                            <select asp-for="Severity" class="form-select">
+                                <option value="">Choose…</option>
+                                <option value="Mild">Mild</option>
+                                <option value="Moderate">Moderate</option>
+                                <option value="Severe">Severe</option>
+                            </select>
+                            <div class="invalid-feedback">Choose the severity of the allergy.</div>
+                            <span asp-validation-for="Severity" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-7" data-allergy-only>
+                            <label asp-for="Reaction" class="form-label"></label>
+                            <input asp-for="Reaction" class="form-control" maxlength="150" placeholder="e.g. Rash, swelling, anaphylaxis" />
+                            <span asp-validation-for="Reaction" class="text-danger small"></span>
+                        </div>
+
+                        <div class="col-md-5">
+                            <label asp-for="OnsetDate" class="form-label"></label>
+                            <input asp-for="OnsetDate" type="date" asp-format="{0:yyyy-MM-dd}" max="@today" class="form-control" />
+                            <span asp-validation-for="OnsetDate" class="text-danger small"></span>
+                        </div>
+                        <div class="col-12">
+                            <label asp-for="Notes" class="form-label"></label>
+                            <textarea asp-for="Notes" class="form-control" rows="3" maxlength="1000"></textarea>
+                            <span asp-validation-for="Notes" class="text-danger small"></span>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2 mt-4">
+                        <button type="submit" class="btn btn-primary">@(isEdit ? "Save changes" : "Add entry")</button>
+                        <a class="btn btn-outline-secondary" href="@Url.Action("Record", new { id = Model.PatientId })#history">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/health-record.js" asp-append-version="true"></script>
+}
