@@ -74,4 +74,28 @@ public class MongoDbContext
 
     public IMongoCollection<MedicalHistoryItem> MedicalHistory =>
         Database.GetCollection<MedicalHistoryItem>(_settings.MedicalHistoryCollectionName);
+
+    public IMongoCollection<Hospital> Hospitals =>
+        Database.GetCollection<Hospital>(_settings.HospitalsCollectionName);
+
+    public IMongoCollection<Department> Departments =>
+        Database.GetCollection<Department>(_settings.DepartmentsCollectionName);
+
+    public IMongoCollection<Pharmacy> Pharmacies =>
+        Database.GetCollection<Pharmacy>(_settings.PharmaciesCollectionName);
+
+    public IMongoCollection<DoctorProfile> DoctorProfiles =>
+        Database.GetCollection<DoctorProfile>(_settings.DoctorProfilesCollectionName);
+
+    public IMongoCollection<PatientProfile> PatientProfiles =>
+        Database.GetCollection<PatientProfile>(_settings.PatientProfilesCollectionName);
+
+    public IMongoCollection<Notification> Notifications =>
+        Database.GetCollection<Notification>(_settings.NotificationsCollectionName);
+
+    public IMongoCollection<AvailabilityTemplate> AvailabilityTemplates =>
+        Database.GetCollection<AvailabilityTemplate>(_settings.AvailabilityTemplatesCollectionName);
+
+    public IMongoCollection<Slot> Slots =>
+        Database.GetCollection<Slot>(_settings.SlotsCollectionName);
 }

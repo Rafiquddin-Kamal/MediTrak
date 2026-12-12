@@ -46,6 +46,13 @@ public class UserRepository : IUserRepository
     /// <summary>Throws MongoWriteException (DuplicateKey) if the email already exists.</summary>
     public Task CreateAsync(User user) => _users.InsertOneAsync(user);
 
+    public async Task<bool> UpdateNameAsync(string userId, string name)
+    {
+        var result = await _users.UpdateOneAsync(u => u.Id == userId,
+            Builders<User>.Update.Set(u => u.Name, name.Trim()));
+        return result.ModifiedCount == 1 || result.MatchedCount == 1;
+    }
+
     /// <summary>Saves only the fields the login process changes, so other edits are not overwritten.</summary>
     public Task UpdateAsync(User user)
     {

@@ -11,4 +11,5 @@ public interface IUserRepository
     Task<List<User>> SearchByRoleAsync(Role role, string? query, int limit);
     Task CreateAsync(User user);
     Task UpdateAsync(User user);
+    Task<bool> UpdateNameAsync(string userId, string name);
 }

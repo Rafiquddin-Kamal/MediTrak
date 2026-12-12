@@ -14,3 +14,6 @@ appsettings.*.local.json
 
 # Test run logs
 tests/logs/
+
+# Local development configuration
+appsettings.Development.json

@@ -15,6 +15,47 @@ are built but do not count as a feature.
 
 Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated background jobs.
 
+
+### Authentication and registration – Work plan
+
+**Existing:** Login, logout, cookie authentication, password hashing, account lockout, and role-based authorization.
+
+**Missing:** Public patient registration.
+
+### Registration implementation progress
+
+- [x] RegisterViewModel with validation.
+- [x] GET and POST Register actions.
+- [x] Patient-only public registration.
+- [x] Duplicate email validation.
+- [x] Register Razor view.
+- [x] Sign Up link on Login page.
+- [x] Application build successful.
+- [x] Automated tests: 243 passed, 0 failed, 0 errors.
+
+
+### Registration – Manual verification
+
+- [x] Registration page opens successfully.
+- [x] New Patient account can be registered.
+- [x] Newly registered Patient can log in.
+- [x] Application builds successfully.
+- [x] Automated tests: 243 passed, 0 failed.
+- [x] Server-side validation works without the missing validation partial.
+- [x] Duplicate email and invalid-input testing.
+- [ ] Shared MongoDB Atlas connection verified.
+- [x] Mismatched password confirmation is rejected.
+
+**Security:** Public users cannot select privileged roles.
+
+### Current Development Database
+
+- [x] Local MongoDB connection configured through User Secrets.
+- [x] Application successfully connects to localhost.
+- [x] Homepage loads successfully.
+- [ ] Shared MongoDB Atlas connection (deferred).
+
+
 ### Module 1 – Provider & Scheduling (Member 1)
 | ID | Feature | Rules / acceptance criteria | Sprint | Status |
 |---|---|---|---|---|

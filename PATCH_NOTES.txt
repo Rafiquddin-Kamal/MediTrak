@@ -1,0 +1,24 @@
+MediTrak – Admin-only doctor registration patch
+
+Files are relative to the MediTrak project root. Extract this ZIP directly into the project folder and allow files to be replaced.
+
+What it adds:
+- Admin-only DoctorManagement page at /DoctorManagement.
+- Admin-only POST endpoint protected by [Authorize(Roles = "Admin")] and antiforgery validation.
+- Doctor user creation through the existing AuthService, which hashes passwords.
+- DoctorProfile linked by the same user ID and marked Approved.
+- Duplicate email and licence number checks.
+- Admin-only sidebar navigation link.
+- Public patient registration is unchanged.
+
+Notes:
+- This patch collects name, email, password, specialty, licence number and consultation fee.
+- Department/hospital assignment is not included in this first version; the profile DepartmentId remains unset.
+- Existing DoctorProfile unique licence index remains in force.
+- No application build or tests were run while preparing this patch because the .NET SDK is not available in this environment.
+
+After extraction, run:
+  dotnet build
+  dotnet run --project tests/MediTrak.Tests
+
+Then start the app, sign in as the Demo Admin account, and open Manage doctors in the sidebar.

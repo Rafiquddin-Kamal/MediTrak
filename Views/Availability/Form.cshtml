@@ -1,0 +1,67 @@
+@model MediTrack.Web.Models.ViewModels.AvailabilityTemplateEditViewModel
+@{
+    var isEdit = !string.IsNullOrWhiteSpace(Model.Id);
+    ViewData["Title"] = isEdit ? "Edit availability" : "Add availability";
+}
+<section class="page-heading">
+    <div><span class="eyebrow">DOCTOR WORKSPACE</span><h1>@ViewData["Title"]</h1><p class="text-muted">Set recurring working hours for one hospital and weekday.</p></div>
+    <a asp-action="Index" class="btn btn-outline-secondary">Back to schedules</a>
+</section>
+
+<div class="dashboard-card availability-form-card">
+    <form asp-action="@(isEdit ? "Edit" : "Create")" method="post">
+        @Html.AntiForgeryToken()
+        <input asp-for="Id" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+        <div class="row g-3">
+            <div class="col-12">
+                <label asp-for="HospitalId" class="form-label"></label>
+                <select asp-for="HospitalId" asp-items="Model.HospitalOptions" class="form-select">
+                    <option value="">Choose a hospital</option>
+                </select>
+                <span asp-validation-for="HospitalId" class="text-danger"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="DayOfWeek" class="form-label"></label>
+                <select asp-for="DayOfWeek" asp-items="Html.GetEnumSelectList<DayOfWeek>()" class="form-select"></select>
+                <span asp-validation-for="DayOfWeek" class="text-danger"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="SlotDurationMinutes" class="form-label"></label>
+                <select asp-for="SlotDurationMinutes" class="form-select">
+                    <option value="15">15 minutes</option><option value="20">20 minutes</option>
+                    <option value="30">30 minutes</option><option value="45">45 minutes</option>
+                    <option value="60">60 minutes</option><option value="90">90 minutes</option>
+                </select>
+                <span asp-validation-for="SlotDurationMinutes" class="text-danger"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="StartTime" class="form-label"></label>
+                <input asp-for="StartTime" type="time" class="form-control" />
+                <span asp-validation-for="StartTime" class="text-danger"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="EndTime" class="form-label"></label>
+                <input asp-for="EndTime" type="time" class="form-control" />
+                <span asp-validation-for="EndTime" class="text-danger"></span>
+            </div>
+            <div class="col-12">
+                <label asp-for="BreaksText" class="form-label"></label>
+                <textarea asp-for="BreaksText" rows="3" class="form-control" placeholder="12:00-13:00&#10;15:30-15:45"></textarea>
+                <span asp-validation-for="BreaksText" class="text-danger"></span>
+                <div class="form-text">Optional. Add one break per line. Example: 12:00-13:00.</div>
+            </div>
+            <div class="col-12">
+                <div class="form-check form-switch">
+                    <input asp-for="IsActive" class="form-check-input" />
+                    <label asp-for="IsActive" class="form-check-label">Schedule is active</label>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex justify-content-end gap-2 mt-4">
+            <a asp-action="Index" class="btn btn-light">Cancel</a>
+            <button type="submit" class="btn btn-primary">@(isEdit ? "Save changes" : "Create schedule")</button>
+        </div>
+    </form>
+</div>
+

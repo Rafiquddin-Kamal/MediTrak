@@ -1,0 +1,63 @@
+@model AdminDoctorCreateViewModel
+@{
+    ViewData["Title"] = "Manage Doctors";
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-8 col-xl-7">
+        <div class="glass-panel p-4">
+            <div class="eyebrow"><span class="eyebrow-dot"></span> ADMINISTRATION</div>
+            <h1 class="h3 mt-2">Register a doctor</h1>
+            <p class="text-muted">Only administrators can create doctor accounts. New doctors are approved and can configure availability after signing in.</p>
+
+            @if (TempData["StatusMessage"] is string message)
+            {
+                <div class="alert alert-success" role="status">@message</div>
+            }
+
+            <form asp-action="Index" method="post">
+                <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="Name" class="form-label"></label>
+                        <input asp-for="Name" class="form-control" autocomplete="name" />
+                        <span asp-validation-for="Name" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Email" class="form-label"></label>
+                        <input asp-for="Email" class="form-control" autocomplete="email" />
+                        <span asp-validation-for="Email" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Password" class="form-label"></label>
+                        <input asp-for="Password" class="form-control" autocomplete="new-password" />
+                        <span asp-validation-for="Password" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="ConfirmPassword" class="form-label"></label>
+                        <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" />
+                        <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Specialty" class="form-label"></label>
+                        <input asp-for="Specialty" class="form-control" placeholder="e.g. Cardiology" />
+                        <span asp-validation-for="Specialty" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="LicenceNumber" class="form-label"></label>
+                        <input asp-for="LicenceNumber" class="form-control" />
+                        <span asp-validation-for="LicenceNumber" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="ConsultationFee" class="form-label"></label>
+                        <input asp-for="ConsultationFee" class="form-control" type="number" min="0" step="0.01" />
+                        <span asp-validation-for="ConsultationFee" class="text-danger small"></span>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-end mt-4">
+                    <button type="submit" class="btn btn-primary">Create doctor account</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

@@ -27,4 +27,12 @@ public class MongoDbSettings
     public string UsersCollectionName { get; set; } = "users";
     public string EncountersCollectionName { get; set; } = "encounters";
     public string MedicalHistoryCollectionName { get; set; } = "medicalHistory";
+    public string HospitalsCollectionName { get; set; } = "hospitals";
+    public string DepartmentsCollectionName { get; set; } = "departments";
+    public string PharmaciesCollectionName { get; set; } = "pharmacies";
+    public string DoctorProfilesCollectionName { get; set; } = "doctorProfiles";
+    public string PatientProfilesCollectionName { get; set; } = "patientProfiles";
+    public string NotificationsCollectionName { get; set; } = "notifications";
+    public string AvailabilityTemplatesCollectionName { get; set; } = "availabilityTemplates";
+    public string SlotsCollectionName { get; set; } = "slots";
 }

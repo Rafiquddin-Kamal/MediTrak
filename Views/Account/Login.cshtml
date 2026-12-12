@@ -10,6 +10,12 @@
             <div class="card-body p-4">
                 <h1 class="h4 text-center mb-1">Sign in to MediTrack</h1>
                 <p class="text-center text-muted small mb-4">Hospital &amp; Doctor Appointment Management</p>
+                @if (TempData["RegistrationSuccess"] is string message)
+{
+    <div class="alert alert-success py-2" role="alert">
+        @message
+    </div>
+}
 
                 @if (formErrors is { Count: > 0 })
                 {
@@ -54,6 +60,10 @@
                         <span class="btn-text">Sign in</span>
                     </button>
                 </form>
+                <p class="text-center small mt-3 mb-0">
+    Don't have an account?
+    <a asp-controller="Account" asp-action="Register">Sign up</a>
+</p>
             </div>
         </div>
     </div>

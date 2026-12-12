@@ -1,0 +1,97 @@
+@model MediTrack.Web.Models.ViewModels.AvailabilityDashboardViewModel
+@{
+    ViewData["Title"] = "Doctor availability";
+}
+<section class="page-heading">
+    <div>
+        <span class="eyebrow">DOCTOR WORKSPACE</span>
+        <h1>Availability</h1>
+        <p class="text-muted">Manage your weekly clinic hours and publish appointment slots for the next 14 days.</p>
+    </div>
+    @if (Model.VerificationStatus == MediTrack.Web.Models.DoctorVerificationStatus.Approved)
+    {
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-action="Create" class="btn btn-primary">＋ Add weekly schedule</a>
+            <form asp-action="Generate" method="post">
+                @Html.AntiForgeryToken()
+                <button class="btn btn-outline-primary" type="submit" @(Model.Templates.Any(t => t.IsActive) ? "" : "disabled")>Generate 14-day slots</button>
+            </form>
+        </div>
+    }
+</section>
+
+@if (TempData["AvailabilityMessage"] is string message)
+{
+    <div class="alert alert-success">@message</div>
+}
+@if (TempData["AvailabilityError"] is string error)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+@if (Model.VerificationStatus != MediTrack.Web.Models.DoctorVerificationStatus.Approved)
+{
+    <div class="alert alert-warning">
+        Your doctor profile is <strong>@Model.VerificationStatus</strong>. You can review schedules, but only approved doctors can manage and publish availability.
+    </div>
+}
+
+<div class="dashboard-card availability-card">
+    <div class="section-heading">
+        <div><h2>Weekly schedules</h2><p>Active schedules are used when generating slots.</p></div>
+        <span class="count-pill">@Model.Templates.Count total</span>
+    </div>
+    @if (Model.Templates.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-state-icon">◷</div>
+            <h3>No weekly schedules yet</h3>
+            <p>Add your first hospital and weekday schedule to start generating appointment slots.</p>
+            <a asp-action="Create" class="btn btn-primary">Create schedule</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle availability-table">
+                <thead><tr><th>Hospital</th><th>Day</th><th>Working hours</th><th>Slot</th><th>Breaks</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.Templates)
+                {
+                    <tr>
+                        <td><strong>@item.HospitalName</strong></td>
+                        <td>@item.DayOfWeek</td>
+                        <td>@item.StartTime – @item.EndTime</td>
+                        <td>@item.SlotDurationMinutes min</td>
+                        <td>@item.BreakSummary</td>
+                        <td><span class="status-pill @(item.IsActive ? "status-active" : "status-inactive")">@(item.IsActive ? "Active" : "Paused")</span></td>
+                        <td class="text-end">
+                            @if (Model.VerificationStatus == MediTrack.Web.Models.DoctorVerificationStatus.Approved)
+                            {
+                                <div class="d-inline-flex gap-2">
+                                    <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
+                                    <form asp-action="Toggle" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@item.Id" />
+                                        <input type="hidden" name="isActive" value="@(!item.IsActive)" />
+                                        <button type="submit" class="btn btn-sm @(item.IsActive ? "btn-outline-danger" : "btn-outline-success")">@(item.IsActive ? "Pause" : "Activate")</button>
+                                    </form>
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="row g-3 mt-1">
+    <div class="col-md-6">
+        <div class="dashboard-card h-100"><h3 class="h6">How slot generation works</h3><p class="text-muted mb-0">The generator looks 14 calendar days ahead in the clinic's Asia/Dhaka time zone. It skips breaks, past start times, and overlapping slots already scheduled at any hospital.</p></div>
+    </div>
+    <div class="col-md-6">
+        <div class="dashboard-card h-100"><h3 class="h6">Changes and existing appointments</h3><p class="text-muted mb-0">Pausing a weekly schedule stops future generation from that template. It does not delete previously generated slots or alter booked appointments.</p></div>
+    </div>
+</div>

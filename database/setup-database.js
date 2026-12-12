@@ -63,6 +63,86 @@ const collections = {
       { properties: { type: oneOf('ChronicCondition', 'Surgery') } },
       { required: ['severity'], properties: { severity: oneOf('Mild', 'Moderate', 'Severe') } }
     ]
+  },
+
+  hospitals: {
+    required: ['name', 'address', 'isActive', 'createdAt'],
+    properties: {
+      name: filledText, address: filledText, phone: optional('string'), email: optional('string'),
+      isActive: bool, createdAt: date
+    }
+  },
+
+  departments: {
+    required: ['hospitalId', 'name', 'code', 'isActive', 'createdAt'],
+    properties: {
+      hospitalId: id, name: filledText, code: filledText, description: optional('string'),
+      isActive: bool, createdAt: date
+    }
+  },
+
+  pharmacies: {
+    required: ['name', 'address', 'isActive', 'createdAt'],
+    properties: {
+      name: filledText, address: filledText, phone: optional('string'), email: optional('string'),
+      isActive: bool, createdAt: date
+    }
+  },
+
+  // Profile _id is the corresponding users._id; no second doctor or patient identifier exists.
+  doctorProfiles: {
+    required: ['specialty', 'consultationFee', 'licenceNumber', 'verificationStatus',
+               'ratingAverage', 'ratingCount', 'createdAt'],
+    properties: {
+      specialty: filledText, departmentId: optional('objectId'),
+      consultationFee: { bsonType: 'decimal', minimum: 0 }, licenceNumber: filledText,
+      verificationStatus: oneOf('Pending', 'Approved', 'Rejected', 'Suspended'),
+      ratingAverage: { bsonType: ['double', 'int', 'long'], minimum: 0, maximum: 5 },
+      ratingCount: { bsonType: 'int', minimum: 0 }, createdAt: date, updatedAt: optional('date')
+    }
+  },
+
+  patientProfiles: {
+    required: ['createdAt'],
+    properties: {
+      phone: optional('string'), dateOfBirth: optional('date'), blockedUntil: optional('date'),
+      createdAt: date, updatedAt: optional('date')
+    }
+  },
+
+  availabilityTemplates: {
+    required: ['doctorId', 'hospitalId', 'dayOfWeek', 'startTime', 'endTime',
+               'slotDurationMinutes', 'breaks', 'isActive', 'createdAt'],
+    properties: {
+      doctorId: id, hospitalId: id,
+      dayOfWeek: oneOf('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'),
+      startTime: filledText, endTime: filledText,
+      slotDurationMinutes: { bsonType: 'int', minimum: 5, maximum: 240 },
+      breaks: { bsonType: 'array', items: { bsonType: 'object',
+        required: ['startTime', 'endTime'],
+        properties: { startTime: filledText, endTime: filledText } } },
+      isActive: bool, createdAt: date, updatedAt: optional('date')
+    }
+  },
+
+  slots: {
+    required: ['doctorId', 'hospitalId', 'availabilityTemplateId', 'startUtc', 'endUtc', 'status', 'createdAt'],
+    properties: {
+      doctorId: id, hospitalId: id, availabilityTemplateId: id,
+      startUtc: date, endUtc: date,
+      status: oneOf('Open', 'Held', 'Booked', 'Blocked'),
+      heldUntil: optional('date'), appointmentId: optional('objectId'), createdAt: date
+    }
+  },
+
+  notifications: {
+    required: ['recipientUserId', 'category', 'title', 'message', 'isRead', 'createdAt'],
+    properties: {
+      recipientUserId: id,
+      category: oneOf('System', 'Appointment', 'Prescription', 'Queue', 'MedicalRecord', 'Pharmacy'),
+      title: filledText, message: filledText, actionUrl: optional('string'),
+      isRead: bool, createdAt: date, readAt: optional('date')
+    }
   }
 };
 
@@ -80,6 +160,28 @@ target.encounters.createIndex({ doctorId: 1, createdAt: -1 }, { name: 'ix_encoun
 target.medicalHistory.createIndex({ patientId: 1, type: 1, status: 1 }, { name: 'ix_history_patient_type_status' });
 target.medicalHistory.createIndex({ patientId: 1, type: 1, normalizedDescription: 1 },
   { name: 'ux_history_active_entry', unique: true, partialFilterExpression: { status: 'Active' } });
+
+target.hospitals.createIndex({ name: 1 }, { name: 'ux_hospitals_name', unique: true });
+target.departments.createIndex({ hospitalId: 1, code: 1 }, { name: 'ux_departments_hospital_code', unique: true });
+target.pharmacies.createIndex({ name: 1 }, { name: 'ux_pharmacies_name', unique: true });
+target.doctorProfiles.createIndex({ licenceNumber: 1 }, { name: 'ux_doctorProfiles_licence', unique: true });
+target.notifications.createIndex({ recipientUserId: 1, createdAt: -1 }, { name: 'ix_notifications_recipient_createdAt' });
+target.notifications.createIndex({ recipientUserId: 1, isRead: 1, createdAt: -1 }, { name: 'ix_notifications_recipient_unread' });
+target.availabilityTemplates.createIndex(
+  { doctorId: 1, hospitalId: 1, dayOfWeek: 1 },
+  { name: 'ix_availabilityTemplates_doctor_hospital_day' });
+target.availabilityTemplates.createIndex(
+  { doctorId: 1, isActive: 1 },
+  { name: 'ix_availabilityTemplates_doctor_active' });
+target.slots.createIndex(
+  { doctorId: 1, startUtc: 1 },
+  { name: 'ux_slots_doctor_startUtc', unique: true });
+target.slots.createIndex(
+  { hospitalId: 1, startUtc: 1 },
+  { name: 'ix_slots_hospital_startUtc' });
+target.slots.createIndex(
+  { doctorId: 1, status: 1, startUtc: 1 },
+  { name: 'ix_slots_doctor_status_startUtc' });
 
 print(`Database "${target.getName()}" is ready:`);
 for (const name of Object.keys(collections))

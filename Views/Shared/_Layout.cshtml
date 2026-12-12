@@ -1,52 +1,95 @@
+@using System.Security.Claims
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - MediTrack</title>
+    <meta name="color-scheme" content="light dark" />
+    <title>@ViewData["Title"] - MediTrak</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
-<body class="bg-light d-flex flex-column min-vh-100">
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-dark bg-primary">
-            <div class="container">
-                <a class="navbar-brand fw-semibold" asp-controller="Home" asp-action="Index">MediTrack</a>
+<body class="app-body">
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <div class="app-backdrop" id="sidebarBackdrop"></div>
+        <aside class="app-sidebar" id="appSidebar" aria-label="Main navigation">
+            <a class="brand-lockup" asp-controller="Home" asp-action="Index">
+                <span class="brand-mark">M</span>
+                <span><strong>MediTrak</strong><small>Care, connected.</small></span>
+            </a>
+            <div class="sidebar-caption">WORKSPACE</div>
+            <nav class="sidebar-nav">
+                <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Home" ? "active" : "")" asp-controller="Home" asp-action="Index">
+                    <span class="nav-symbol">⌂</span><span>Dashboard</span>
+                </a>
+                @if (User.IsInRole("Patient"))
+                {
+                    <a class="sidebar-link @(ViewContext.RouteData.Values["action"]?.ToString() == "EditProfile" ? "active" : "")" asp-controller="Account" asp-action="EditProfile">
+                        <span class="nav-symbol">♙</span><span>Edit profile</span>
+                    </a>
+                    <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "HealthRecord" ? "active" : "")" asp-controller="HealthRecord" asp-action="Index">
+                        <span class="nav-symbol">♡</span><span>My health record</span>
+                    </a>
+                }
+                @if (User.IsInRole("Admin"))
+                {
+                    <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "DoctorManagement" ? "active" : "")" asp-controller="DoctorManagement" asp-action="Index">
+                        <span class="nav-symbol">✚</span><span>Manage doctors</span>
+                    </a>
+                }
+                @if (User.IsInRole("Doctor"))
+                {
+                    <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Availability" ? "active" : "")" asp-controller="Availability" asp-action="Index">
+                        <span class="nav-symbol">◷</span><span>My availability</span>
+                    </a>
+                    <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "HealthRecord" ? "active" : "")" asp-controller="HealthRecord" asp-action="Patients">
+                        <span class="nav-symbol">▤</span><span>Patient records</span>
+                    </a>
+                }
+                <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Notification" ? "active" : "")" asp-controller="Notification" asp-action="Index">
+                    <span class="nav-symbol">♧</span><span>Notifications</span>
+                </a>
+            </nav>
+            <div class="sidebar-bottom">
+                <div class="sidebar-help"><span class="help-dot"></span><div><strong>Your care, in one place</strong><small>MediTrak workspace</small></div></div>
+                <form asp-controller="Account" asp-action="Logout" method="post">
+                    <button type="submit" class="sidebar-logout"><span class="nav-symbol">↗</span>Sign out</button>
+                </form>
+            </div>
+        </aside>
+    }
 
+    <div class="app-main @(User.Identity?.IsAuthenticated == true ? "with-sidebar" : "auth-shell")">
+        <header class="topbar">
+            <div class="topbar-left">
                 @if (User.Identity?.IsAuthenticated == true)
                 {
-                    <ul class="navbar-nav me-auto">
-                        @if (User.IsInRole("Doctor"))
-                        {
-                            <li class="nav-item"><a class="nav-link" asp-controller="HealthRecord" asp-action="Patients">Patient records</a></li>
-                        }
-                        @if (User.IsInRole("Patient"))
-                        {
-                            <li class="nav-item"><a class="nav-link" asp-controller="HealthRecord" asp-action="Index">My health record</a></li>
-                        }
-                    </ul>
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="navbar-text text-white small">
-                            @User.Identity.Name (@User.FindFirstValue(ClaimTypes.Role))
-                        </span>
-                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
-                            <button type="submit" class="btn btn-sm btn-outline-light">Log out</button>
-                        </form>
-                    </div>
+                    <button class="icon-button menu-toggle" id="menuToggle" type="button" aria-label="Toggle navigation" aria-controls="appSidebar" aria-expanded="true"><span class="hamburger"><i></i><i></i><i></i></span></button>
+                }
+                else
+                {
+                    <a class="brand-lockup auth-brand" asp-controller="Home" asp-action="Index"><span class="brand-mark">M</span><span><strong>MediTrak</strong><small>Care, connected.</small></span></a>
+                }
+                <div class="page-context"><span class="context-kicker">MEDICAL CARE PLATFORM</span><span class="context-title">@ViewData["Title"]</span></div>
+            </div>
+            <div class="topbar-actions">
+                <button class="icon-button theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark mode" title="Toggle dark mode"><span id="themeIcon">☾</span></button>
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <div class="topbar-user"><span class="user-avatar">@((User.Identity.Name ?? "M").Trim().Substring(0, 1).ToUpperInvariant())</span><span class="user-meta"><strong>@User.Identity.Name</strong><small>@User.FindFirstValue(ClaimTypes.Role)</small></span></div>
                 }
             </div>
-        </nav>
-    </header>
+        </header>
 
-    <main class="container py-5 flex-grow-1">
-        @RenderBody()
-    </main>
-
-    <footer class="text-center text-muted small py-3">
-        &copy; @DateTime.Now.Year MediTrack
-    </footer>
+        <main class="page-content">
+            @RenderBody()
+        </main>
+        <footer class="app-footer">&copy; @DateTime.Now.Year MediTrak <span>•</span> Better care, clearer connections.</footer>
+    </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/app.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

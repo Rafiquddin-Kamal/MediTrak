@@ -1,21 +1,65 @@
+@model HomeDashboardViewModel
 @{
     ViewData["Title"] = "Dashboard";
+    var isPatient = User.IsInRole("Patient");
+    var initials = string.Join("", Model.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => x[0])).ToUpperInvariant();
 }
 
-<div class="card border-0 shadow-sm">
-    <div class="card-body p-4">
-        <h1 class="h4">Welcome, @User.Identity?.Name</h1>
-        <p class="text-muted mb-0">
-            You are signed in as <strong>@User.FindFirstValue(ClaimTypes.Role)</strong>
-            (@User.FindFirstValue(ClaimTypes.Email)).
-        </p>
+<section class="welcome-row">
+    <div>
+        <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR MEDICAL WORKSPACE</div>
+        <h1>Good to see you, @Model.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() <span class="wave">✦</span></h1>
+        <p class="welcome-copy">@(isPatient ? "Your health information, all in one calm and secure place." : "Welcome to your MediTrak workspace. Here are your available tools.")</p>
+    </div>
+    <div class="today-chip"><span class="today-icon">◷</span><span><small>TODAY</small><strong>@DateTime.Today.ToString("dddd, dd MMM")</strong></span></div>
+</section>
+
+@if (isPatient)
+{
+    <div class="dashboard-grid">
+        <section class="glass-panel profile-panel">
+            <div class="panel-heading"><div><span class="panel-kicker">PATIENT PROFILE</span><h2>Your profile</h2></div><a class="secondary-action" asp-controller="Account" asp-action="EditProfile">Edit profile <span>↗</span></a></div>
+            <div class="profile-hero">
+                <div class="profile-avatar">@(string.IsNullOrWhiteSpace(initials) ? "P" : initials)</div>
+                <div><h3>@Model.Name</h3><p>@Model.Email</p><span class="role-label">PATIENT</span></div>
+            </div>
+            <div class="profile-details">
+                <div class="detail-item"><span class="detail-icon">✉</span><div><small>EMAIL ADDRESS</small><strong>@Model.Email</strong></div></div>
+                <div class="detail-item"><span class="detail-icon">☎</span><div><small>PHONE NUMBER</small><strong>@(string.IsNullOrWhiteSpace(Model.Phone) ? "Not added yet" : Model.Phone)</strong></div></div>
+                <div class="detail-item"><span class="detail-icon">▦</span><div><small>DATE OF BIRTH</small><strong>@(Model.DateOfBirth.HasValue ? Model.DateOfBirth.Value.ToString("dd MMMM yyyy") : "Not added yet")</strong></div></div>
+                <div class="detail-item"><span class="detail-icon">⌖</span><div><small>ADDRESS</small><strong>@(string.IsNullOrWhiteSpace(Model.Address) ? "Not added yet" : Model.Address)</strong></div></div>
+                <div class="detail-item"><span class="detail-icon">♙</span><div><small>ACCOUNT TYPE</small><strong>Patient</strong></div></div>
+            </div>
+            <div class="profile-note"><span>ⓘ</span><p>Keep your contact details up to date so your care team can reach you when needed.</p></div>
+        </section>
+
+        <div class="dashboard-sidecards">
+            <section class="glass-panel action-panel">
+                <div class="action-icon health-icon">♡</div>
+                <span class="panel-kicker">YOUR HEALTH</span>
+                <h2>Health record</h2>
+                <p>Review your visits, medical history, allergies and health information.</p>
+                <a class="primary-action" asp-controller="HealthRecord" asp-action="Index">Open health record <span>→</span></a>
+            </section>
+            <section class="glass-panel action-panel notification-action">
+                <div class="action-icon notification-icon">♧</div>
+                <span class="panel-kicker">STAY INFORMED</span>
+                <h2>Notifications</h2>
+                <p>Keep up with updates and messages related to your MediTrak account.</p>
+                <a class="secondary-action" asp-controller="Notification" asp-action="Index">View notifications <span>→</span></a>
+            </section>
+        </div>
+    </div>
+}
+else
+{
+    <div class="glass-panel role-dashboard">
+        <div class="profile-hero"><div class="profile-avatar">@(string.IsNullOrWhiteSpace(initials) ? "M" : initials)</div><div><h3>@Model.Name</h3><p>@Model.Email</p><span class="role-label">@Model.Role.ToUpperInvariant()</span></div></div>
+        <h2 class="mt-4">Your workspace</h2>
+        <p class="welcome-copy">Choose a workspace area from the navigation menu to continue.</p>
         @if (User.IsInRole("Doctor"))
         {
-            <a class="btn btn-primary mt-3" asp-controller="HealthRecord" asp-action="Patients">Open patient records</a>
-        }
-        @if (User.IsInRole("Patient"))
-        {
-            <a class="btn btn-primary mt-3" asp-controller="HealthRecord" asp-action="Index">View my health record</a>
+            <a class="primary-action mt-3" asp-controller="HealthRecord" asp-action="Patients">Open patient records <span>→</span></a>
         }
     </div>
-</div>
+}
