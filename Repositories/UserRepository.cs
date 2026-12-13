@@ -22,6 +22,14 @@ public class UserRepository : IUserRepository
     public async Task<User?> GetByIdAsync(string id) =>
         await _users.Find(u => u.Id == id).FirstOrDefaultAsync();
 
+    public Task<List<User>> GetByIdsAsync(IEnumerable<string> ids)
+    {
+        var valid = ids.Where(id => ObjectId.TryParse(id, out _)).Distinct().ToList();
+        return valid.Count == 0
+            ? Task.FromResult(new List<User>())
+            : _users.Find(Builders<User>.Filter.In(u => u.Id, valid)).ToListAsync();
+    }
+
     public Task<List<User>> SearchByRoleAsync(Role role, string? query, int limit)
     {
         var filter = Builders<User>.Filter.And(

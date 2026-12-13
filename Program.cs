@@ -26,6 +26,7 @@ builder.Services.AddScoped<IPatientProfileRepository, PatientProfileRepository>(
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IAvailabilityTemplateRepository, AvailabilityTemplateRepository>();
 builder.Services.AddScoped<ISlotRepository, SlotRepository>();
+builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 
 // ---------- Business logic ----------
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -35,6 +36,10 @@ builder.Services.AddScoped<IProfileService, ProfileService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
 builder.Services.AddScoped<IAvailabilityManagementService, AvailabilityManagementService>();
+
+// F2 – Online Appointment Booking
+builder.Services.AddScoped<IAppointmentService, AppointmentService>();
+builder.Services.AddScoped<IScheduleChangeService, ScheduleChangeService>();
 
 // F8 – Patient Health Record & Medical History
 builder.Services.AddSingleton(TimeProvider.System);   // injectable clock, so the 24-hour rule can be unit-tested

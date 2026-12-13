@@ -35,4 +35,5 @@ public class MongoDbSettings
     public string NotificationsCollectionName { get; set; } = "notifications";
     public string AvailabilityTemplatesCollectionName { get; set; } = "availabilityTemplates";
     public string SlotsCollectionName { get; set; } = "slots";
+    public string AppointmentsCollectionName { get; set; } = "appointments";
 }

@@ -41,6 +41,14 @@
                 <p>Review your visits, medical history, allergies and health information.</p>
                 <a class="primary-action" asp-controller="HealthRecord" asp-action="Index">Open health record <span>→</span></a>
             </section>
+            <section class="glass-panel action-panel">
+                <div class="action-icon health-icon">✎</div>
+                <span class="panel-kicker">YOUR VISITS</span>
+                <h2>Appointments</h2>
+                <p>Book a visit with an approved doctor, or review the visits you have booked.</p>
+                <a class="primary-action" asp-controller="Appointment" asp-action="Book">Book appointment <span>→</span></a>
+                <a class="secondary-action mt-2" asp-controller="Appointment" asp-action="Mine">My appointments <span>→</span></a>
+            </section>
             <section class="glass-panel action-panel notification-action">
                 <div class="action-icon notification-icon">♧</div>
                 <span class="panel-kicker">STAY INFORMED</span>
@@ -60,6 +68,11 @@ else
         @if (User.IsInRole("Doctor"))
         {
             <a class="primary-action mt-3" asp-controller="HealthRecord" asp-action="Patients">Open patient records <span>→</span></a>
+            <a class="secondary-action mt-2" asp-controller="Appointment" asp-action="Schedule">My appointments <span>→</span></a>
+        }
+        @if (User.IsInRole("Receptionist"))
+        {
+            <a class="primary-action mt-3" asp-controller="Appointment" asp-action="Book">Book for a patient <span>→</span></a>
         }
     </div>
 }

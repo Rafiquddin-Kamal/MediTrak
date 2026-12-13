@@ -9,4 +9,7 @@ public interface IAvailabilityTemplateRepository
     Task<List<AvailabilityTemplate>> GetActiveByDoctorAsync(string doctorId);
     Task CreateAsync(AvailabilityTemplate template);
     Task ReplaceAsync(AvailabilityTemplate template);
+
+    /// <summary>Deletes the template only if it belongs to the doctor. Returns false if nothing was deleted.</summary>
+    Task<bool> DeleteAsync(string templateId, string doctorId);
 }

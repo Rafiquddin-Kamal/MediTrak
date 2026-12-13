@@ -1,0 +1,65 @@
+using MediTrack.Web.Models;
+
+namespace MediTrack.Web.Repositories;
+
+/// <summary>What happened when the booking transaction ran.</summary>
+public enum BookingWriteResult
+{
+    Booked,
+    /// <summary>The slot was no longer Open (or had started) when the transaction tried to reserve it.</summary>
+    SlotTaken,
+    /// <summary>The unique partial index refused a second active booking for this patient, doctor and day.</summary>
+    DuplicateDay,
+    /// <summary>The MongoDB server is standalone; transactions need a replica set (Atlas always is one).</summary>
+    TransactionsUnsupported
+}
+
+/// <summary>What happens to the slot of an appointment the doctor cancels.</summary>
+public enum SlotRelease
+{
+    /// <summary>The slot stays but becomes Blocked (the doctor removed that day), so it is never offered or regenerated.</summary>
+    Block,
+    /// <summary>The slot is deleted (the doctor removed the weekly schedule it came from).</summary>
+    Delete
+}
+
+public enum CancelWriteResult
+{
+    Cancelled,
+    /// <summary>The appointment was already inactive (cancelled, completed...), so nothing changed.</summary>
+    AlreadyInactive,
+    TransactionsUnsupported
+}
+
+public interface IAppointmentRepository
+{
+    Task<Appointment?> GetByIdAsync(string id);
+
+    /// <summary>All of the patient's appointments, earliest first.</summary>
+    Task<List<Appointment>> GetForPatientAsync(string patientId);
+
+    /// <summary>The doctor's appointments starting in [fromUtc, toUtc), earliest first.</summary>
+    Task<List<Appointment>> GetForDoctorAsync(string doctorId, DateTime fromUtc, DateTime toUtc);
+
+    /// <summary>The doctor's active appointments starting after <paramref name="fromUtc"/> and before <paramref name="toUtc"/>.</summary>
+    Task<List<Appointment>> GetActiveForDoctorAsync(string doctorId, DateTime fromUtc, DateTime toUtc);
+
+    Task<List<Appointment>> GetActiveBySlotIdsAsync(IEnumerable<string> slotIds);
+
+    /// <summary>
+    /// In one transaction: marks the appointment Cancelled (only if it is still active) with the reason,
+    /// and blocks or deletes its slot. Either both change or neither.
+    /// </summary>
+    Task<CancelWriteResult> CancelAndReleaseSlotAsync(Appointment appointment, string reason, SlotRelease release, DateTime nowUtc);
+
+    Task<bool> HasActiveOnDayAsync(string patientId, string doctorId, string clinicDate);
+
+    /// <summary>True if the patient already has an active appointment (with any doctor) overlapping [startUtc, endUtc).</summary>
+    Task<bool> HasActiveOverlapAsync(string patientId, DateTime startUtc, DateTime endUtc);
+
+    /// <summary>
+    /// In one transaction: changes the slot Open → Booked (only if it is still Open and starts after
+    /// <paramref name="nowUtc"/>) and inserts <paramref name="appointment"/>. Either both are saved or neither.
+    /// </summary>
+    Task<BookingWriteResult> BookAsync(Appointment appointment, DateTime nowUtc);
+}

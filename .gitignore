@@ -15,5 +15,5 @@ appsettings.*.local.json
 # Test run logs
 tests/logs/
 
-# Local development configuration
-appsettings.Development.json
+# Personal overrides (the shared appsettings.Development.json holds only demo accounts and stays tracked)
+# appsettings.*.local.json is ignored above.

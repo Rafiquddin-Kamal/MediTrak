@@ -1,14 +1,26 @@
 # Optional: run MongoDB with Docker instead of installing it.
 #   docker compose up -d
+# The container is a single-node replica set ("rs0"), because F2 and later features use transactions.
+# The health check initiates the replica set on first start; connect with
+#   mongodb://localhost:27017/?directConnection=true
 services:
   mongo:
     image: mongo:8
     container_name: meditrack-mongo
     restart: unless-stopped
+    command: ["--replSet", "rs0", "--bind_ip_all"]
     ports:
       - "27017:27017"
     volumes:
       - meditrack-mongodata:/data/db
+    healthcheck:
+      test: >-
+        mongosh --quiet --eval
+        "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }).ok }"
+      interval: 5s
+      timeout: 10s
+      retries: 12
+      start_period: 5s
 
 volumes:
   meditrack-mongodata:

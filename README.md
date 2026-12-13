@@ -6,7 +6,8 @@ prescribe, and pharmacists fill the prescriptions, across a small network of hos
 **Contents:** [The 20 features](#the-20-features) · [1. Install the dependencies](#1-install-the-dependencies)
 ([Windows](#windows) · [macOS](#macos)) · [2. Connect to MongoDB](#2-connect-to-the-mongodb-cluster) · [3. Run](#3-run) ·
 [4. Tests](#4-unit-tests) · [5. Instructions for AI agents](#5-instructions-for-ai-agents) ·
-[Project structure](#folder-structure-and-mvc-mapping) · [F8 reference](#f8--patient-health-record--medical-history)
+[Project structure](#folder-structure-and-mvc-mapping) · [F8 reference](#f8--patient-health-record--medical-history) ·
+[F2 reference](#f2--online-appointment-booking) · [Next: F10 plan](#next-feature--f10-queue--token-management)
 
 ## The 20 features
 
@@ -31,7 +32,7 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 - [x] Register Razor view.
 - [x] Sign Up link on Login page.
 - [x] Application build successful.
-- [x] Automated tests: 243 passed, 0 failed, 0 errors.
+- [x] Automated tests: 243 passed, 0 failed, 0 errors (at the time; 433 after F2).
 
 
 ### Registration – Manual verification
@@ -40,7 +41,7 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 - [x] New Patient account can be registered.
 - [x] Newly registered Patient can log in.
 - [x] Application builds successfully.
-- [x] Automated tests: 243 passed, 0 failed.
+- [x] Automated tests: 243 passed, 0 failed (at the time; 433 after F2).
 - [x] Server-side validation works without the missing validation partial.
 - [x] Duplicate email and invalid-input testing.
 - [ ] Shared MongoDB Atlas connection verified.
@@ -59,8 +60,8 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 ### Module 1 – Provider & Scheduling (Member 1)
 | ID | Feature | Rules / acceptance criteria | Sprint | Status |
 |---|---|---|---|---|
-| F1 | Doctor Availability Scheduling | Weekly templates (day, hours, slot length, breaks) per hospital generate bookable slots; overlapping times across hospitals are rejected. | 1 | Not started |
-| F2 | Online Appointment Booking | Slot reserved in a transaction, so no double booking; at most one active booking per patient per doctor per day; patients blocked by F3 cannot book. | 1 | Not started |
+| F1 | Doctor Availability Scheduling | Weekly templates (day, hours, slot length, breaks) per hospital generate bookable slots; overlapping times across hospitals are rejected. | 1 | **Done** |
+| F2 | Online Appointment Booking | Slot reserved in a transaction, so no double booking; at most one active booking per patient per doctor per day; patients blocked by F3 cannot book. | 1 | **Done** |
 | F3 | Cancellation, Rescheduling & No-Show Policy | No changes within 2 h of the start; at most 2 reschedules; a freed slot goes to the waitlist (F5); 3 no-shows or late cancellations in 30 days block booking for 7 days. | 2 | Not started |
 | F4 | Smart Doctor Search & Earliest-Slot Finder | Filter by specialty, hospital, fee and date; show only verified doctors who are not on leave and have open slots; rank by earliest slot, then rating; one-click "book earliest available". | 2 | Not started |
 | F5 | Waitlist & Auto Slot Allocation | A freed slot is offered to the first in line with a 15-minute hold, then passes to the next; accepting books the slot. | 3 | Not started |
@@ -72,7 +73,7 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 |---|---|---|---|---|
 | F8 | Patient Health Record & Medical History | Per-visit notes, vitals and ICD-10 diagnosis; allergies, conditions and surgeries as a timeline; only the treating doctor can edit, only within 24 h. Allergy data feeds F18. | 1 | **Done** |
 | F9 | Lab Test Ordering & Result Review | Ordered → Sample Collected → Result Uploaded → Reviewed; PDF/image upload with type and size validation; outside reports uploaded by patients go to doctor review; access checked by F12. | 3 | Not started |
-| F10 | Queue & Token Management | Token at check-in; live queue position and estimated wait; emergency priority. | 1 | Not started |
+| F10 | Queue & Token Management | Token at check-in; live queue position and estimated wait; emergency priority. | 1 | Not started (**next**) |
 | F11 | Visit Status Tracking | Booked → Confirmed → Checked-in → In Consultation → Completed / Cancelled / No-show; invalid transitions rejected; automatic no-show after a grace period. | 2 | Not started |
 | F12 | Record Access Consent & Audit Log | Patient grants or revokes a doctor's access; every record view is checked and logged; the patient sees the log. | 2 | Not started |
 | F13 | Patient Feedback & Ratings | Only after a Completed visit; one review per visit; admin moderation; doctor's average rating recalculated. | 4 | Not started |
@@ -271,8 +272,13 @@ A successful start logs: `Connected to MongoDB (cluster0.xxxxx.mongodb.net), dat
 ```bash
 dotnet user-secrets set "MongoDb:ConnectionString" "mongodb://localhost:27017"
 ```
-This is enough for what is built so far. Features with transactions (F2, F5, F7, F19) need a **replica set**. Atlas
-already is one; a default local server or the Docker container is not.
+Booking (F2), and later F5, F7 and F19, use transactions, which need a **replica set**. Atlas already is one. Locally:
+- **Docker:** `docker compose up -d` starts a single-node replica set (`rs0`) and initiates it automatically. Connect with
+  `mongodb://localhost:27017/?directConnection=true`.
+- **Installed server:** add `replication:` / `  replSetName: rs0` to `mongod.conf` (or start `mongod --replSet rs0`), restart it,
+  run `mongosh --eval "rs.initiate()"` once, and use the same `?directConnection=true` connection string.
+
+On a standalone server the app still runs, but booking is refused with a message explaining that a replica set is needed.
 
 ### Create the collections and validation rules (recommended)
 
@@ -298,9 +304,24 @@ Development demo accounts (created on first run, only in Development):
 |---|---|---|
 | Admin | admin@meditrack.local | Admin@12345 |
 | Doctor | doctor@meditrack.local | Doctor@12345 |
+| Doctor (Dr. Rafiq, Cardiology) | rafiq@meditrack.local | Rafiq@12345 |
+| Doctor (Dr. Mushfiq, Orthopedics) | mushfiq@meditrack.local | Mushfiq@12345 |
 | Patient | patient@meditrack.local | Patient@12345 |
+| Receptionist | receptionist@meditrack.local | Receptionist@12345 |
+| Pharmacist | pharmacist@meditrack.local | Pharmacist@12345 |
 
-The demo patient starts with a severe penicillin allergy and type 2 diabetes in their history.
+The demo patient starts with a severe penicillin allergy and type 2 diabetes in their history. Each demo doctor gets a weekly
+schedule at MediTrak Demo Hospital the first time (only if they have none), and their slots for the next 14 days are generated
+on every start, so booking can be tried straight away:
+
+| Doctor | Days | Hours (clinic time) | Slot | Break | Fee |
+|---|---|---|---|---|---|
+| Demo Doctor (General Medicine) | Sun–Thu | 09:00–13:00 | 30 min | 11:00–11:30 | ৳1,000 |
+| Dr. Rafiq (Cardiology) | Sun, Tue, Thu | 14:00–17:00 | 30 min | 15:30–16:00 | ৳1,500 |
+| Dr. Mushfiq (Orthopedics) | Sat, Mon, Wed | 10:00–13:00 | 20 min | – | ৳1,200 |
+
+Specialty, department code and fee of a seeded doctor come from `SeedUsers` in `appsettings.Development.json`; schedules from
+`DbSeeder.DemoSchedules`.
 
 ## 4. Unit tests
 
@@ -316,6 +337,13 @@ Do not use `dotnet test`: with this test setup it stops with a VSTest error on t
 
 The repository tests use a throw-away database on `mongodb://localhost:27017` (or `MEDITRAK_TEST_MONGO`) and drop it
 afterwards. They are skipped if no server is running, and never use the app's connection string.
+
+The booking tests (F2) need transactions, so they are skipped on a standalone server. To run them, point the tests at a
+replica set, for example the Docker container above:
+```bash
+MEDITRAK_TEST_MONGO="mongodb://localhost:27017/?directConnection=true" dotnet run --project tests/MediTrak.Tests
+```
+(PowerShell: `$env:MEDITRAK_TEST_MONGO="mongodb://localhost:27017/?directConnection=true"` first.)
 
 ## 5. Instructions for AI agents
 
@@ -388,7 +416,7 @@ older ones), wrong roles are refused, and the student can explain the code.
 | Stage | Build | Why |
 |---|---|---|
 | 0 | Foundation (below) | Shared by the other features |
-| Sprint 1 | F1 → F2 → F10; F15 → F17 (F8 is done) | Booking needs slots; tokens need appointments; prescriptions need medicines |
+| Sprint 1 | F1 → F2 → F10; F15 → F17 (F1, F2 and F8 are done; **F10 is next**, see its plan at the end) | Booking needs slots; tokens need appointments; prescriptions need medicines |
 | Sprint 2 | F11 → F3 → F4; F12; F18 → F16 | F3 needs F11's no-show status |
 | Sprint 3 | F6 → F5 → F14; F9; F19 | F14 releases slots to F5; F9 needs F12; F19 needs F17 |
 | Sprint 4 | F7; F13; F20 | They use data from the earlier features |
@@ -461,27 +489,43 @@ Controllers/            C – thin: check role and input, call a service, return
   AccountController.cs      login / logout
   HomeController.cs         dashboard
   HealthRecordController.cs F8: patient search, record, visits, medical history
+  AvailabilityController.cs F1: weekly schedules, slot generation; F2: remove a day or a weekly schedule
+  AppointmentController.cs  F2: choose patient / doctor / slot, book, my appointments, doctor schedule
+  DoctorManagementController.cs, NotificationController.cs
 Models/                 M – MongoDB documents
   User.cs, Role.cs
   Encounter.cs, VitalSigns.cs        F8 visit record
   MedicalHistoryItem.cs              F8 allergy / chronic condition / surgery
   ClinicalCodes.cs                   ICD-10 validation shared by forms and services
-  ViewModels/                        LoginViewModel, HealthRecordViewModels
+  AvailabilityTemplate.cs, Slot.cs   F1 weekly schedule and bookable slot
+  Appointment.cs, AppointmentStatus.cs  F2 booking (all F11 statuses defined)
+  Hospital, Department, Pharmacy, DoctorProfile, PatientProfile, Notification
+  ViewModels/                        LoginViewModel, HealthRecordViewModels, AvailabilityViewModels, AppointmentViewModels, ...
 Views/                  V – Razor + Bootstrap, no business rules
   HealthRecord/Patients, Record, _HistorySection, Visit, VisitForm, HistoryForm
+  Availability/Index, Form
+  Appointment/ChoosePatient, Book, Slots, Mine, Schedule, _AppointmentTable
   Shared/_Layout, _StatusMessage, RecordProblem, Error
+  Shared/Components/CancellationNotices   patient's "appointment cancelled" notice
+ViewComponents/         CancellationNoticesViewComponent (unread cancellations, shown on every page to the patient)
 Services/               M – business rules
   AuthService               login rules, lockout
   HealthRecordService       every F8 rule (24-hour edit window, validation, duplicates, timeline)
   RecordAccessPolicy        who may see a record (replaced by F12 consent later)
-Repositories/           M – every MongoDB query (User, Encounter, MedicalHistory)
+  AvailabilityService, AvailabilityManagementService   F1 rules
+  AppointmentService        every F2 rule (open future slot, approved doctor, block, one per doctor per day, overlaps)
+  ScheduleChangeService     doctor removes a day / weekly schedule: close slots, cancel bookings, notify patients
+  ProfileService, AdminDoctorService, NotificationService
+Repositories/           M – every MongoDB query (User, Encounter, MedicalHistory, Slot, Appointment, ...)
+  AppointmentRepository     F2 booking transaction (slot Open → Booked + insert appointment) and cancel transaction
 Data/
   MongoDbContext.cs         cluster client (Stable API, timeouts) + typed collections
   MongoConnectionCheck.cs   startup ping with clear error messages
   DbSeeder.cs               indexes + development demo data
+  AppointmentIndexes.cs     names of the F2 unique indexes
 Infrastructure/         ClinicTime (UTC ↔ Asia/Dhaka), ClaimsPrincipal → RecordActor
 Settings/MongoDbSettings.cs
-wwwroot/js/             login.js, health-record.js
+wwwroot/js/             app.js (theme, menu), login.js, health-record.js, appointments.js (F2 confirm / no double click)
 ```
 
 Request flow (F8, saving a visit): `VisitForm.cshtml` → `HealthRecordController.NewVisit` (validates the
@@ -540,6 +584,182 @@ replace that class without changing `HealthRecordService`.
 | T18 | As admin, open `/HealthRecord/Patients` | Access denied: sent back to the dashboard |
 | T19 | Open `/HealthRecord/Record/not-an-id` | 404 "Patient not found" |
 | T20 | Wrong password in the connection string, then `dotnet run` | App stops with "MongoDB refused the login…" |
+
+## F2 – Online Appointment Booking
+
+**Status: complete.** Everything in F2's row and build notes is enforced in services, tested and verified:
+
+- [x] Patients book an Open, future slot of an Approved doctor for themselves; Receptionists book for a patient they choose.
+- [x] No double booking: slot Open → Booked and the appointment insert happen in one transaction, backed by two unique
+      partial indexes. Simultaneous bookings of one slot: exactly one wins (repository test).
+- [x] One active booking per patient, per doctor, per Asia/Dhaka day; no overlapping bookings; F3-blocked patients refused.
+- [x] All F11 statuses defined; `status` and `isActive` always written together.
+- [x] Slots booked by others are shown greyed out ("Booked" / "On hold"); the patient's own is marked "Your booking".
+- [x] Doctors see their appointments (14 days) with each patient's name linking to the F8 health record.
+- [x] Doctors can remove a day or a weekly schedule: bookings are cancelled with a reason in a transaction, and the patient
+      sees a cancellation notice at their next login until dismissed.
+- [x] Demo doctors Dr. Rafiq (Cardiology) and Dr. Mushfiq (Orthopedics) seeded with schedules (section 3).
+- [x] Earlier F1 issues fixed: re-generating reports "already existed" instead of conflicts; overlap messages name the hospital;
+      Receptionist/Pharmacist demo accounts seed correctly; `docker-compose.yml` runs a single-node replica set.
+- [x] Automated tests: **433 passed, 0 failed** (16 transaction tests skip on a standalone MongoDB; on a replica set only the
+      2 standalone-only tests skip). Build: 0 warnings, 0 errors.
+- [x] End to end over HTTP on the Atlas cluster in throw-away databases: B1–B9 (50 checks) and B11–B16 (53 checks) passed.
+- [ ] Not yet checked visually in a browser by the team (styling uses the existing classes; please look once).
+
+**Who can do what**
+
+| Role | Can |
+|---|---|
+| Patient | Choose an approved doctor, see their slots for the next 14 days (taken ones greyed out), book one for themselves, see their own appointments, and are told at login when a doctor cancelled one |
+| Receptionist | Search for a patient, then do the same on that patient's behalf, and see that patient's appointments |
+| Doctor | See their own appointments from today through the next 14 days (**Appointments** in the sidebar) with each patient's name linking to their health record; remove a day or a weekly schedule, which cancels the bookings in it |
+| Pharmacist, Admin | No access |
+
+**Business rules** (all in `AppointmentService`; rules 4 and 6 are also enforced by the database):
+1. The slot must exist, be **Open** and start **after now**. A slot starting exactly now, or Held / Booked / Blocked, is refused.
+2. The doctor must be an active user with an **Approved** profile.
+3. A patient whose `PatientProfile.BlockedUntil` is after now cannot book (F3 will set it); the block ends exactly at that time.
+4. At most **one active booking per patient, per doctor, per Asia/Dhaka day**: checked in the service and by the unique partial
+   index `ux_appointments_patient_doctor_day` on `{patientId, doctorId, clinicDate}` where `isActive` is true.
+5. A patient cannot hold two active bookings at **overlapping times**, with any doctor (team default for an open question).
+6. **No double booking:** `AppointmentRepository.BookAsync` changes the slot Open → Booked with a conditional update and inserts
+   the appointment in **one transaction**; if either fails, neither is saved. `ux_appointments_active_slot` is a second guard.
+7. Patients book only for themselves; Receptionists for the patient they chose; other roles are refused.
+8. After booking, the patient and the doctor get an in-app notification. A failed notification never undoes a booking.
+9. All seven F11 statuses exist now (`Booked, Confirmed, CheckedIn, InConsultation, Completed, Cancelled, NoShow`).
+   `isActive` is true for the first four; **F3 and F11 must update `status` and `isActive` together**.
+10. **Taken slots are shown, not hidden.** The slot list shows a doctor's Open, Held and Booked slots; only Open ones have a
+    button. Booked and Held slots are greyed out ("Booked", "On hold"), and the patient's own booking is marked "Your booking".
+    Removed (Blocked) slots are not listed.
+11. **Doctor sees who booked.** On **Appointments** the patient's name and a **Health record ›** button open
+    `/HealthRecord/Record/{patientId}` (F8). F8's `DefaultRecordAccessPolicy` already lets any doctor read any record.
+
+**Removing a day or a schedule** (`ScheduleChangeService`, doctors only, own schedule only):
+- **Remove day** (My availability → Upcoming days, or **Remove this day** on Appointments): every Open/Held slot that day is
+  set to **Blocked** first, so nobody can book it meanwhile; then each active booking that day is cancelled and its slot
+  blocked in **one transaction** (`AppointmentRepository.CancelAndReleaseSlotAsync`). The day shows as "Removed", and
+  generating slots again does not reopen it (the blocked slots still exist). For today only slots that have not started yet
+  are removed; a past day cannot be removed.
+- **Remove** next to a weekly schedule deletes the template (so it is never regenerated), its future unbooked slots, and
+  cancels its future bookings, deleting their slots. **Pause** still only stops generation and keeps existing slots and bookings.
+- Each cancelled appointment gets `status = Cancelled`, `isActive = false`, `cancelledAt` and a `cancellationReason`
+  ("Dr. Rafiq removed Tuesday, 15 Dec 2026 from their schedule."), shown under the status in the appointment lists.
+- The patient gets an "Appointment cancelled" notification. **At their next login, and on every page until they dismiss it**,
+  a yellow notice lists each cancellation with a **Book another time** link (`CancellationNoticesViewComponent` in
+  `_Layout`). Dismissing marks the notification read. The patient may book the same doctor that day again (rule 4 only counts
+  active bookings).
+
+**MongoDB collection:** `appointments` (validator and indexes in `database/setup-database.js`, indexes also in `DbSeeder`).
+Names are stored as a snapshot at booking time, like `Encounter.DoctorName` in F8.
+
+**Request flow (booking):** `Slots.cshtml` → `AppointmentController.Book` (POST, antiforgery) → `AppointmentService.BookAsync`
+(rules 1–5, 7) → `AppointmentRepository.BookAsync` (transaction, rule 6) → `NotificationService` → redirect to `Mine`.
+
+**Tests:** `Services/AppointmentServiceTests` (every rule with its boundaries, slot availability), `Services/ScheduleChangeServiceTests`
+(remove day / schedule, order of steps, past days, roles, notifications), `Controllers/AppointmentControllerTests` (roles,
+antiforgery, redirects, 403/404), `Controllers/ScheduleChangeControllerTests` (remove actions, the cancellation notice),
+`Repositories/AppointmentRepositoryTests` (transactions, simultaneous bookings, rollback, unique indexes, cancelling, blocking,
+queries) and `Models/ModelTests` (`AppointmentTests`). The transaction tests need a replica set (see section 4).
+
+### Test cases (manual)
+
+| # | Steps | Expected |
+|---|---|---|
+| B1 | Start the app in Development; log in as doctor → My availability | Demo schedule listed; **Generate** again says "0 new … already existed" |
+| B2 | Log in as patient → Book appointment → Dr. Demo Doctor → pick a slot → confirm | Redirected to My appointments with "Appointment booked…"; slot `Booked` in MongoDB; notification in the inbox; doctor sees it under Appointments |
+| B3 | Book another slot with the same doctor on the same day | Back on the slot list: "Only one booking per doctor per day is allowed." |
+| B4 | Two patients open the same doctor's slots in two browsers and book the same slot | One is booked; the other is told the slot is no longer available |
+| B5 | Set `blockedUntil` on the patient's `patientProfiles` document to tomorrow, then book | Refused: "Booking is blocked until …" |
+| B6 | Insert an Open slot that started an hour ago, then post its id | Not listed; posting it is refused: "This slot has already started." |
+| B7 | Log in as receptionist → Book for a patient → search "demo" → Book › → pick a slot | Appointment saved with `bookedByRole = Receptionist`; listed as "Reception" |
+| B8 | As doctor, pharmacist or admin open `/Appointment/Book`; as patient open `/Appointment/Schedule` | Access denied (sent to the login page) |
+| B9 | As patient open `/Appointment/Mine?patientId=<another patient>` | 403 "You can only book and view your own appointments." |
+| B10 | Run against a standalone local MongoDB and book | Refused with a message explaining that a replica set is needed |
+| B11 | Patient A books a slot of Dr. Rafiq; patient B opens Dr. Rafiq's slots | That time is grey, "Booked", with no button; A sees it as "Your booking" |
+| B12 | Log in as Dr. Rafiq → Appointments | Patient A's name is listed; it and **Health record ›** open A's health record |
+| B13 | Dr. Rafiq → My availability → Upcoming days → **Remove day** on A's day | "Removed …: N open slot(s) closed, 1 booking(s) cancelled"; day marked Removed; its slots no longer offered |
+| B14 | Log in as patient A | Yellow "One of your appointments has been cancelled" notice with Dr. Rafiq's reason; My appointments shows it Cancelled with the reason; **Dismiss** hides it |
+| B15 | Patient B books Dr. Mushfiq; Dr. Mushfiq → **Remove** that weekly schedule | Template and its future slots gone; B's booking cancelled; B sees the notice at login |
+| B16 | As patient, post to `/Availability/RemoveDay`; as Dr. Rafiq post Dr. Mushfiq's template id to `/Availability/Remove` | Sent to login (access denied); 404 |
+
+B1–B9 were run over HTTP against the Atlas cluster in a throw-away database (50 checks passed), and B10 by the repository test.
+B11–B16 were run the same way (53 checks passed).
+
+**Assumptions to confirm with the team** (section 5.6):
+
+| Question | What F2 does now |
+|---|---|
+| Can a patient hold overlapping bookings with different doctors? | No (rule 5) |
+| How far ahead may patients book? | The 14 days F1 generates (`AppointmentService.BookingWindowDays`) |
+| May a Receptionist book for any patient? | Yes: Receptionists are not linked to a hospital yet |
+| Is the doctor notified of every booking? | Yes, in-app |
+| Should only doctors a patient booked see their health record? | Not yet: any doctor can (F8 policy); F12 could restrict it |
+| When a doctor removes a day, are patients told by email/SMS too? | In-app notice only (F10 adds other channels) |
+
+## Next feature – F10 Queue & Token Management
+
+**Why F10 next:** section 5.4 – Sprint 1 is F1 → F2 → F10, and tokens need appointments, which F2 now provides.
+**Depends on:** F2 (`Appointment`, `AppointmentRepository`, `ClinicDate`, `AppointmentStatus.CheckedIn/InConsultation`). F11 will
+later take over every status change, so keep F10's status writes in **one** repository method that F11 can replace.
+
+**Rules (from the feature table and 5.5):** a token is issued at check-in; token numbers are unique per doctor per Asia/Dhaka
+day and come from an atomic counter; patients see their live position and estimated wait; emergencies are served first;
+patients see only their own details.
+
+### Ask the team first (section 5.6)
+
+| Question | Proposed default until answered |
+|---|---|
+| How is the estimated wait calculated? | People ahead × the doctor's slot length for that day (from the appointment's slot) |
+| Who may mark an emergency? | Receptionist, at check-in or afterwards; Doctor may too |
+| How early / late may a patient check in? | From 60 min before the start until the end of that clinic day |
+| Walk-ins without an appointment? | Not in F10 (only booked appointments get tokens) |
+
+### Steps (follow section 5.3, one at a time)
+
+1. **Model** – `Models/QueueToken.cs`: `Id, AppointmentId, DoctorId, DoctorName, PatientId, PatientName, HospitalId,
+   ClinicDate ("yyyy-MM-dd", Dhaka), TokenNumber, IsEmergency, Status, CheckedInAt, CheckedInByUserId, CalledAt, CompletedAt`.
+   `Models/QueueTokenStatus.cs`: `Waiting, Called, InConsultation, Done, Skipped`. Counter document
+   `{ _id: "<doctorId>|<clinicDate>", seq }` in a `queueCounters` collection. Add both collection names to
+   `MongoDbSettings`, properties to `MongoDbContext`, validators to `database/setup-database.js`.
+   Indexes (`Data/QueueIndexes.cs`, created in `DbSeeder` and the setup script): unique `{doctorId, clinicDate, tokenNumber}`,
+   unique `{appointmentId}` (checked in twice → refused), and `{doctorId, clinicDate, status}` for the queue query.
+2. **Repository** – `IQueueRepository` / `QueueRepository`:
+   - `NextTokenNumberAsync(doctorId, clinicDate)` – `FindOneAndUpdate` with `$inc`, `IsUpsert = true`,
+     `ReturnDocument.After`. A new day has a new `_id`, so the counter restarts at 1 by itself.
+   - `CheckInAsync(token, appointment, now)` – in a transaction like `AppointmentRepository.BookAsync`: conditional update
+     of the appointment (`Id`, `IsActive`, status in `Booked/Confirmed` → `CheckedIn`), then insert the token; map
+     duplicate-key on `{appointmentId}` to `AlreadyCheckedIn`; standalone server → `TransactionsUnsupported`.
+   - `GetQueueAsync(doctorId, clinicDate)`, `GetForPatientTodayAsync(patientId, clinicDate)`, `SetEmergencyAsync`,
+     `CallNextAsync` (conditional Waiting → Called, then appointment → `InConsultation`), `CompleteAsync`.
+3. **Service** – `IQueueService` / `QueueService` (all rules, returns a result object like `AppointmentResult<T>`):
+   - Check-in: Receptionist only; appointment exists, is active, is **today** in Dhaka, inside the check-in window.
+   - Order: emergencies first (by check-in time), then by token number. Position = waiting tokens ahead of yours.
+   - Estimated wait per the default above; never negative; 0 when you are next.
+   - Patient view returns only the caller's own token (no other names); Doctor sees only their own queue.
+   - Notify the patient ("Checked in – token N") and, when called, ("Please go to Dr. X") via `INotificationService`.
+4. **Service tests** (`tests/MediTrak.Tests/Services/QueueServiceTests.cs`): check-in of a tomorrow / cancelled / other-doctor
+   appointment refused; window boundaries (60 min before exactly, 61 min before); emergency jumps the queue; two
+   emergencies keep check-in order; position and wait for first, middle and last; patient cannot read another's token;
+   wrong roles refused.
+5. **Repository tests** (real MongoDB, `[Collection("mongo")]`): 20 simultaneous `NextTokenNumberAsync` calls give 1…20
+   with no gaps or duplicates; counter restarts on the next clinic day; checking in twice → `AlreadyCheckedIn`; rollback
+   leaves the appointment `Booked` when the insert fails; standalone → `TransactionsUnsupported` (use `RequireTransactions()`).
+6. **Controller + ViewModels** – `QueueController`: `CheckIn` (Receptionist: pick doctor → today's appointments → Check in,
+   antiforgery), `Doctor` (today's queue, Call next / Complete / Emergency), `Mine` (patient's token, position, wait) and
+   `Status` (JSON for polling: only the caller's own data). Controller tests for roles, antiforgery attributes, another
+   patient's id, 403/404 via `RecordProblem`.
+7. **Views + JS** – `Views/Queue/CheckIn, Doctor, Mine` using `page-heading`, `dashboard-card`, `section-heading`,
+   `count-pill`, `status-pill`, `availability-table`, `empty-state`. `wwwroot/js/queue.js`: `fetch('/Queue/Status')` every
+   15 s to refresh position/wait (the server stays the source of truth). Sidebar links in `_Layout` per role; a "Today's
+   token" panel on the patient dashboard.
+8. **Register + seed** – `IQueueRepository`, `IQueueService` as `Scoped` in `Program.cs`; nothing extra to seed (book with
+   the demo doctors, then check in as receptionist@meditrack.local).
+9. **Watch out:** `ScheduleChangeService.RemoveDayAsync` cancels every *active* appointment later today – once F10 exists,
+   skip appointments already `CheckedIn`/`InConsultation` (or ask the team), and add a test for it.
+10. **Verify + document** – build with 0 warnings, run all tests on a standalone server and a replica set (section 4), try
+    it as Receptionist, Doctor and Patient, set F10's Status to **Done**, add F10 manual test cases (Q1…), and use a commit
+    message such as `F10: issue queue tokens at check-in with atomic per-day counter`.
 
 ## Third-party packages
 | Package | Purpose |

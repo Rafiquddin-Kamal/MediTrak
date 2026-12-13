@@ -1,0 +1,60 @@
+@model PatientPickerViewModel
+@{
+    ViewData["Title"] = "Book for a patient";
+}
+<section class="page-heading">
+    <div>
+        <span class="eyebrow">RECEPTION DESK</span>
+        <h1>Book for a patient</h1>
+        <p class="text-muted">Find the patient first, then choose a doctor and an open time slot.</p>
+    </div>
+</section>
+
+<partial name="_StatusMessage" />
+@if (TempData["BookingError"] is string bookingError)
+{
+    <div class="alert alert-danger">@bookingError</div>
+}
+
+<div class="dashboard-card mb-4">
+    <form asp-action="Book" method="get" class="row g-2 align-items-end" role="search">
+        <div class="col-sm-9">
+            <label asp-for="Query" class="form-label"></label>
+            <input asp-for="Query" class="form-control" placeholder="e.g. Rahman or patient@meditrack.local" autofocus />
+        </div>
+        <div class="col-sm-3 d-grid">
+            <button type="submit" class="btn btn-primary">Search</button>
+        </div>
+    </form>
+</div>
+
+<div class="dashboard-card">
+    <div class="section-heading">
+        <div><h2>Patients</h2><p>Choose who the appointment is for.</p></div>
+        <span class="count-pill">@Model.Results.Count found</span>
+    </div>
+    @if (Model.Results.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-state-icon">♙</div>
+            <h3>No patients found</h3>
+            <p>@(string.IsNullOrWhiteSpace(Model.Query) ? "There are no active patient accounts yet." : $"Nobody matches \"{Model.Query}\". Try part of the name or the email address.")</p>
+        </div>
+    }
+    else
+    {
+        <div class="list-group list-group-flush booking-list">
+            @foreach (var patient in Model.Results)
+            {
+                <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span><span class="fw-semibold">@patient.Name</span><br /><span class="small text-muted">@patient.Email</span></span>
+                    <span class="d-inline-flex gap-2">
+                        <a class="btn btn-sm btn-outline-secondary" asp-action="Mine" asp-route-patientId="@patient.Id">Appointments</a>
+                        <a class="btn btn-sm btn-primary" asp-action="Book" asp-route-patientId="@patient.Id">Book ›</a>
+                    </span>
+                </div>
+            }
+        </div>
+        <p class="small text-muted mt-3 mb-0">Showing up to 25 patients. Refine the search to narrow the list.</p>
+    }
+</div>

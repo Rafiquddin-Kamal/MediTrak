@@ -33,4 +33,11 @@
         if (event.key === 'Escape') setSidebar(false);
     });
     document.querySelectorAll('.sidebar-link').forEach(link => link.addEventListener('click', () => setSidebar(false)));
+
+    // Any form with data-confirm="question" asks before submitting (booking, removing a day or a schedule).
+    document.querySelectorAll('form[data-confirm]').forEach(form => {
+        form.addEventListener('submit', event => {
+            if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+        });
+    });
 })();

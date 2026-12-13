@@ -1,6 +1,8 @@
 @model string
 @{
     ViewData["Title"] ??= "Something went wrong";
+    var backController = ViewData["BackController"] as string ?? "HealthRecord";
+    var backLabel = ViewData["BackLabel"] as string ?? "Back to health records";
 }
 
 <div class="row justify-content-center">
@@ -9,7 +11,7 @@
             <div class="card-body p-4 text-center">
                 <h1 class="h4 mb-3">@ViewData["Title"]</h1>
                 <p class="text-muted">@Model</p>
-                <a class="btn btn-primary" asp-controller="HealthRecord" asp-action="Index">Back to health records</a>
+                <a class="btn btn-primary" asp-controller="@backController" asp-action="Index">@backLabel</a>
             </div>
         </div>
     </div>

@@ -135,6 +135,23 @@ const collections = {
     }
   },
 
+  // F2: one document per booking. isActive is true while the status still holds the slot
+  // (Booked, Confirmed, CheckedIn, InConsultation); the unique partial indexes below rely on it.
+  appointments: {
+    required: ['slotId', 'patientId', 'patientName', 'doctorId', 'doctorName', 'hospitalId', 'hospitalName',
+               'startUtc', 'endUtc', 'clinicDate', 'status', 'isActive', 'bookedByUserId', 'bookedByRole',
+               'rescheduleCount', 'createdAt'],
+    properties: {
+      slotId: id, patientId: id, patientName: text, doctorId: id, doctorName: text,
+      hospitalId: id, hospitalName: text, startUtc: date, endUtc: date,
+      clinicDate: { bsonType: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+      status: oneOf('Booked', 'Confirmed', 'CheckedIn', 'InConsultation', 'Completed', 'Cancelled', 'NoShow'),
+      isActive: bool, bookedByUserId: id, bookedByRole: oneOf('Patient', 'Receptionist'),
+      rescheduleCount: { bsonType: 'int', minimum: 0 }, createdAt: date, updatedAt: optional('date'),
+      cancelledAt: optional('date'), cancellationReason: optional('string')
+    }
+  },
+
   notifications: {
     required: ['recipientUserId', 'category', 'title', 'message', 'isRead', 'createdAt'],
     properties: {
@@ -182,6 +199,15 @@ target.slots.createIndex(
 target.slots.createIndex(
   { doctorId: 1, status: 1, startUtc: 1 },
   { name: 'ix_slots_doctor_status_startUtc' });
+
+target.appointments.createIndex(
+  { patientId: 1, doctorId: 1, clinicDate: 1 },
+  { name: 'ux_appointments_patient_doctor_day', unique: true, partialFilterExpression: { isActive: true } });
+target.appointments.createIndex(
+  { slotId: 1 },
+  { name: 'ux_appointments_active_slot', unique: true, partialFilterExpression: { isActive: true } });
+target.appointments.createIndex({ patientId: 1, startUtc: 1 }, { name: 'ix_appointments_patient_startUtc' });
+target.appointments.createIndex({ doctorId: 1, startUtc: 1 }, { name: 'ix_appointments_doctor_startUtc' });
 
 print(`Database "${target.getName()}" is ready:`);
 for (const name of Object.keys(collections))

@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Security.Claims;
+using MediTrack.Web.Infrastructure;
 using MediTrack.Web.Models;
 using MediTrack.Web.Models.ViewModels;
 using MediTrack.Web.Repositories;
@@ -17,6 +19,7 @@ public sealed class AvailabilityController : Controller
     private readonly IAvailabilityTemplateRepository _templates;
     private readonly IHospitalRepository _hospitals;
     private readonly IDoctorProfileRepository _doctors;
+    private readonly IScheduleChangeService _scheduleChanges;
     private readonly TimeProvider _clock;
 
     public AvailabilityController(
@@ -25,6 +28,7 @@ public sealed class AvailabilityController : Controller
         IAvailabilityTemplateRepository templates,
         IHospitalRepository hospitals,
         IDoctorProfileRepository doctors,
+        IScheduleChangeService scheduleChanges,
         TimeProvider clock)
     {
         _management = management;
@@ -32,6 +36,7 @@ public sealed class AvailabilityController : Controller
         _templates = templates;
         _hospitals = hospitals;
         _doctors = doctors;
+        _scheduleChanges = scheduleChanges;
         _clock = clock;
     }
 
@@ -47,10 +52,15 @@ public sealed class AvailabilityController : Controller
         var templates = await _templates.GetByDoctorAsync(DoctorId);
         var hospitalNames = hospitals.ToDictionary(h => h.Id!, h => h.Name);
 
+        var upcoming = await _scheduleChanges.GetUpcomingDaysAsync(User.ToRecordActor());
         var model = new AvailabilityDashboardViewModel
         {
             VerificationStatus = doctor.VerificationStatus,
             Hospitals = hospitals,
+            UpcomingDays = (upcoming.Value ?? []).Select(d => new UpcomingDayItem(
+                d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                d.Date.ToString("dddd, dd MMM yyyy", CultureInfo.InvariantCulture),
+                d.OpenCount, d.BookedCount, d.IsRemoved)).ToList(),
             Templates = templates.Select(t => new AvailabilityTemplateListItemViewModel
             {
                 Id = t.Id!,
@@ -174,6 +184,46 @@ public sealed class AvailabilityController : Controller
         TempData[result.Succeeded ? "AvailabilityMessage" : "AvailabilityError"] = result.Message;
         return RedirectToAction(nameof(Index));
     }
+
+    // POST /Availability/RemoveDay – date is yyyy-MM-dd (clinic day). Bookings that day are cancelled and patients notified.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RemoveDay(string date, string? returnTo)
+    {
+        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+        {
+            TempData["AvailabilityError"] = "Choose a valid day to remove.";
+            return RedirectAfterChange(returnTo);
+        }
+
+        var result = await _scheduleChanges.RemoveDayAsync(User.ToRecordActor(), day);
+        SetChangeMessage(result, returnTo);
+        return RedirectAfterChange(returnTo);
+    }
+
+    // POST /Availability/Remove – deletes a weekly schedule and its future slots; bookings in them are cancelled.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Remove(string id)
+    {
+        var result = await _scheduleChanges.RemoveWeeklyScheduleAsync(User.ToRecordActor(), id);
+        if (result.Outcome == ScheduleChangeOutcome.NotFound) return NotFound();
+        SetChangeMessage(result, null);
+        return RedirectToAction(nameof(Index));
+    }
+
+    private void SetChangeMessage(ScheduleChangeResult result, string? returnTo)
+    {
+        if (returnTo == "Schedule")
+            TempData["StatusMessage"] = result.Message;
+        else
+            TempData[result.Succeeded ? "AvailabilityMessage" : "AvailabilityError"] = result.Message;
+    }
+
+    /// <summary>Only two known pages can be returned to, so the redirect can never leave the site.</summary>
+    private IActionResult RedirectAfterChange(string? returnTo) => returnTo == "Schedule"
+        ? RedirectToAction("Schedule", "Appointment")
+        : RedirectToAction(nameof(Index));
 
     private async Task PopulateHospitalsAsync(AvailabilityTemplateEditViewModel model)
     {

@@ -25,6 +25,12 @@ public sealed class AvailabilityTemplateRepository : IAvailabilityTemplateReposi
 
     public Task CreateAsync(AvailabilityTemplate template) => _templates.InsertOneAsync(template);
 
+    public async Task<bool> DeleteAsync(string templateId, string doctorId)
+    {
+        var result = await _templates.DeleteOneAsync(t => t.Id == templateId && t.DoctorId == doctorId).ConfigureAwait(false);
+        return result.DeletedCount == 1;
+    }
+
     public async Task ReplaceAsync(AvailabilityTemplate template)
     {
         if (string.IsNullOrWhiteSpace(template.Id))

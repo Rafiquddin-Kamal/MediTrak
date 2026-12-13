@@ -1,0 +1,21 @@
+@model CancellationNoticesViewModel
+<div class="alert alert-warning cancel-notice" role="alert">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <strong>@(Model.Notices.Count == 1 ? "One of your appointments has been cancelled" : $"{Model.Notices.Count} of your appointments have been cancelled")</strong>
+        <a class="btn btn-sm btn-outline-secondary" asp-controller="Appointment" asp-action="Book">Book another time</a>
+    </div>
+    <ul>
+        @foreach (var notice in Model.Notices)
+        {
+            <li>
+                <span>@notice.Message <span class="d-block small text-muted">@notice.SentAt</span></span>
+                <form asp-controller="Notification" asp-action="MarkAsRead" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@notice.NotificationId" />
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                    <button type="submit" class="btn btn-sm btn-link p-0">Dismiss</button>
+                </form>
+            </li>
+        }
+    </ul>
+</div>

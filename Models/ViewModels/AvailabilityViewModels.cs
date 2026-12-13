@@ -8,7 +8,11 @@ public sealed class AvailabilityDashboardViewModel
     public DoctorVerificationStatus VerificationStatus { get; set; }
     public List<AvailabilityTemplateListItemViewModel> Templates { get; set; } = [];
     public List<Hospital> Hospitals { get; set; } = [];
+    public List<UpcomingDayItem> UpcomingDays { get; set; } = [];
 }
+
+/// <summary>One upcoming clinic day on the Availability page, with a "Remove day" action unless it is already removed.</summary>
+public sealed record UpcomingDayItem(string Date, string Label, int OpenCount, int BookedCount, bool IsRemoved);
 
 public sealed class AvailabilityTemplateListItemViewModel
 {

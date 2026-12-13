@@ -156,8 +156,12 @@ public sealed class AvailabilityManagementService : IAvailabilityManagementServi
                     continue;
 
                 if (start < otherEnd && end > otherStart)
+                {
+                    var otherHospital = await _hospitals.GetByIdAsync(other.HospitalId);
+                    var where = otherHospital?.Name ?? "another hospital";
                     return new(AvailabilityManagementOutcome.Conflict,
-                        $"This schedule overlaps another active schedule at {other.HospitalId}. A doctor cannot be in two hospitals at the same time.");
+                        $"This schedule overlaps your {other.DayOfWeek} {other.StartTime}–{other.EndTime} schedule at {where}. A doctor cannot be in two places at the same time.");
+                }
             }
         }
 

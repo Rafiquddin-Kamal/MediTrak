@@ -14,6 +14,37 @@ public sealed class SlotRepository : ISlotRepository
         _slots.Find(s => s.DoctorId == doctorId && s.StartUtc < toUtc && s.EndUtc > fromUtc)
             .SortBy(s => s.StartUtc).ToListAsync();
 
+    public async Task<Slot?> GetByIdAsync(string slotId) =>
+        await _slots.Find(s => s.Id == slotId).FirstOrDefaultAsync().ConfigureAwait(false);
+
+    public Task<List<Slot>> GetOpenForDoctorAsync(string doctorId, DateTime fromUtc, DateTime toUtc) =>
+        _slots.Find(s => s.DoctorId == doctorId && s.Status == SlotStatus.Open && s.StartUtc > fromUtc && s.StartUtc < toUtc)
+            .SortBy(s => s.StartUtc).ToListAsync();
+
+    public Task<List<Slot>> GetVisibleForDoctorAsync(string doctorId, DateTime fromUtc, DateTime toUtc) =>
+        _slots.Find(s => s.DoctorId == doctorId && s.Status != SlotStatus.Blocked && s.StartUtc > fromUtc && s.StartUtc < toUtc)
+            .SortBy(s => s.StartUtc).ToListAsync();
+
+    public Task<List<Slot>> GetFromTemplateAsync(string templateId, DateTime afterUtc) =>
+        _slots.Find(s => s.AvailabilityTemplateId == templateId && s.StartUtc > afterUtc).SortBy(s => s.StartUtc).ToListAsync();
+
+    public async Task<long> BlockUnbookedAsync(string doctorId, DateTime fromUtc, DateTime toUtc)
+    {
+        // Conditional: a slot booked at this moment stays Booked and is handled through its appointment.
+        var result = await _slots.UpdateManyAsync(
+            s => s.DoctorId == doctorId && (s.Status == SlotStatus.Open || s.Status == SlotStatus.Held) &&
+                 s.StartUtc > fromUtc && s.StartUtc < toUtc,
+            Builders<Slot>.Update.Set(s => s.Status, SlotStatus.Blocked).Set(s => s.HeldUntil, null)).ConfigureAwait(false);
+        return result.ModifiedCount;
+    }
+
+    public async Task<long> DeleteUnbookedFromTemplateAsync(string templateId, DateTime afterUtc)
+    {
+        var result = await _slots.DeleteManyAsync(
+            s => s.AvailabilityTemplateId == templateId && s.Status != SlotStatus.Booked && s.StartUtc > afterUtc).ConfigureAwait(false);
+        return result.DeletedCount;
+    }
+
     /// <summary>Upserts by the unique doctor/start key; existing slots are never overwritten.</summary>
     public async Task<int> InsertIfAbsentAsync(IReadOnlyCollection<Slot> slots)
     {

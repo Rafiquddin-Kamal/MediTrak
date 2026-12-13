@@ -1,0 +1,25 @@
+@model List<AppointmentItem>
+<div class="table-responsive">
+    <table class="table align-middle availability-table appointment-table">
+        <thead><tr><th>Date</th><th>Time</th><th>Doctor</th><th>Hospital</th><th>Booked</th><th>Status</th></tr></thead>
+        <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                <td><strong>@item.DateLabel</strong></td>
+                <td>@item.TimeLabel</td>
+                <td>@item.DoctorName</td>
+                <td>@item.HospitalName</td>
+                <td>@item.BookedBy</td>
+                <td>
+                    <span class="status-pill @item.StatusCss">@item.Status</span>
+                    @if (!string.IsNullOrWhiteSpace(item.Note))
+                    {
+                        <div class="small text-muted mt-1">@item.Note</div>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

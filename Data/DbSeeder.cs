@@ -22,8 +22,9 @@ public static class DbSeeder
         var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
         await SeedUsersAsync(config, auth, logger);
         await SeedDirectoryAsync(context, clock, logger);
-        await SeedProfilesAsync(context, clock, logger);
+        await SeedProfilesAsync(context, config, clock, logger);
         await SeedSampleHistoryAsync(context, clock, logger);
+        await SeedDemoAvailabilityAsync(context, scope.ServiceProvider, clock, logger);
     }
 
     private static async Task CreateIndexesAsync(MongoDbContext context)
@@ -102,6 +103,25 @@ public static class DbSeeder
             new CreateIndexModel<Slot>(
                 Builders<Slot>.IndexKeys.Ascending(s => s.DoctorId).Ascending(s => s.Status).Ascending(s => s.StartUtc),
                 new CreateIndexOptions { Name = "ix_slots_doctor_status_startUtc" })
+        });
+
+        // F2: the database itself refuses a second active booking for the same patient, doctor and Dhaka day,
+        // and a second active appointment in the same slot, even when two requests arrive together.
+        var activeOnly = Builders<Appointment>.Filter.Eq(a => a.IsActive, true);
+        await context.Appointments.Indexes.CreateManyAsync(new[]
+        {
+            new CreateIndexModel<Appointment>(
+                Builders<Appointment>.IndexKeys.Ascending(a => a.PatientId).Ascending(a => a.DoctorId).Ascending(a => a.ClinicDate),
+                new CreateIndexOptions<Appointment> { Name = AppointmentIndexes.PatientDoctorDay, Unique = true, PartialFilterExpression = activeOnly }),
+            new CreateIndexModel<Appointment>(
+                Builders<Appointment>.IndexKeys.Ascending(a => a.SlotId),
+                new CreateIndexOptions<Appointment> { Name = AppointmentIndexes.ActiveSlot, Unique = true, PartialFilterExpression = activeOnly }),
+            new CreateIndexModel<Appointment>(
+                Builders<Appointment>.IndexKeys.Ascending(a => a.PatientId).Ascending(a => a.StartUtc),
+                new CreateIndexOptions { Name = "ix_appointments_patient_startUtc" }),
+            new CreateIndexModel<Appointment>(
+                Builders<Appointment>.IndexKeys.Ascending(a => a.DoctorId).Ascending(a => a.StartUtc),
+                new CreateIndexOptions { Name = "ix_appointments_doctor_startUtc" })
         });
     }
 
@@ -188,9 +208,14 @@ public static class DbSeeder
         logger.LogInformation("Verified demo hospital, departments and pharmacy seed data.");
     }
 
-    private static async Task SeedProfilesAsync(MongoDbContext context, TimeProvider clock, ILogger logger)
+    private static async Task SeedProfilesAsync(MongoDbContext context, IConfiguration config, TimeProvider clock, ILogger logger)
     {
         var now = clock.GetUtcNow().UtcDateTime;
+        // Optional per-doctor details in SeedUsers (Specialty, Department code, ConsultationFee); defaults otherwise.
+        var doctorDetails = config.GetSection("SeedUsers").GetChildren()
+            .Where(s => !string.IsNullOrWhiteSpace(s["Email"]))
+            .ToDictionary(s => s["Email"]!.Trim().ToLowerInvariant(), s => s, StringComparer.Ordinal);
+        var departments = await context.Departments.Find(_ => true).ToListAsync();
         var users = await context.Users.Find(u => u.IsActive).ToListAsync();
         foreach (var user in users.Where(u => u.Id != null && u.Role == Role.Patient))
         {
@@ -199,15 +224,19 @@ public static class DbSeeder
             await context.PatientProfiles.UpdateOneAsync(filter, update, new UpdateOptions { IsUpsert = true });
         }
 
-        var generalMedicine = await context.Departments
-            .Find(d => d.Code == "GEN").FirstOrDefaultAsync();
         foreach (var user in users.Where(u => u.Id != null && u.Role == Role.Doctor))
         {
+            var details = doctorDetails.GetValueOrDefault(user.Email);
+            var departmentCode = details?["Department"] ?? "GEN";
+            var department = departments.FirstOrDefault(d => d.Code == departmentCode);
+            var fee = decimal.TryParse(details?["ConsultationFee"], System.Globalization.NumberStyles.Number,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsedFee) ? parsedFee : 1000m;
+
             var filter = Builders<DoctorProfile>.Filter.Eq(p => p.Id, user.Id);
             var update = Builders<DoctorProfile>.Update
-                .SetOnInsert(p => p.Specialty, "General Medicine")
-                .SetOnInsert(p => p.DepartmentId, generalMedicine?.Id)
-                .SetOnInsert(p => p.ConsultationFee, 1000m)
+                .SetOnInsert(p => p.Specialty, details?["Specialty"] ?? "General Medicine")
+                .SetOnInsert(p => p.DepartmentId, department?.Id)
+                .SetOnInsert(p => p.ConsultationFee, fee)
                 .SetOnInsert(p => p.LicenceNumber, $"DEMO-{user.Id}")
                 .SetOnInsert(p => p.VerificationStatus, DoctorVerificationStatus.Approved)
                 .SetOnInsert(p => p.RatingAverage, 0d)
@@ -216,6 +245,51 @@ public static class DbSeeder
             await context.DoctorProfiles.UpdateOneAsync(filter, update, new UpdateOptions { IsUpsert = true });
         }
         logger.LogInformation("Verified patient and doctor profiles for active demo users.");
+    }
+
+    /// <summary>The weekly schedule each demo doctor gets (clinic time, Demo Hospital), so every one of them can be booked.</summary>
+    private static readonly (string Email, DayOfWeek[] Days, string Start, string End, int SlotMinutes, string? BreakStart, string? BreakEnd)[] DemoSchedules =
+    [
+        ("doctor@meditrack.local", [DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday],
+            "09:00", "13:00", 30, "11:00", "11:30"),
+        ("rafiq@meditrack.local", [DayOfWeek.Sunday, DayOfWeek.Tuesday, DayOfWeek.Thursday], "14:00", "17:00", 30, "15:30", "16:00"),
+        ("mushfiq@meditrack.local", [DayOfWeek.Saturday, DayOfWeek.Monday, DayOfWeek.Wednesday], "10:00", "13:00", 20, null, null)
+    ];
+
+    /// <summary>
+    /// F2: gives each demo doctor their weekly schedule (once: only if they have none) and generates the next
+    /// 14 days of slots on every start, so the booking pages are never empty. Generation is idempotent.
+    /// </summary>
+    private static async Task SeedDemoAvailabilityAsync(MongoDbContext context, IServiceProvider services, TimeProvider clock, ILogger logger)
+    {
+        var hospital = await context.Hospitals.Find(h => h.Name == "MediTrak Demo Hospital").FirstOrDefaultAsync();
+        if (hospital?.Id is null) return;
+        var generator = services.GetRequiredService<IAvailabilityService>();
+
+        foreach (var schedule in DemoSchedules)
+        {
+            var doctor = await context.Users.Find(u => u.Email == schedule.Email).FirstOrDefaultAsync();
+            if (doctor?.Id is null) continue;
+
+            if (!await context.AvailabilityTemplates.Find(t => t.DoctorId == doctor.Id).AnyAsync())
+            {
+                var now = clock.GetUtcNow().UtcDateTime;
+                var breaks = schedule.BreakStart is null
+                    ? new List<AvailabilityBreak>()
+                    : [new AvailabilityBreak { StartTime = schedule.BreakStart, EndTime = schedule.BreakEnd! }];
+                await context.AvailabilityTemplates.InsertManyAsync(schedule.Days.Select(day => new AvailabilityTemplate
+                {
+                    DoctorId = doctor.Id, HospitalId = hospital.Id, DayOfWeek = day,
+                    StartTime = schedule.Start, EndTime = schedule.End, SlotDurationMinutes = schedule.SlotMinutes,
+                    Breaks = breaks.Select(b => new AvailabilityBreak { StartTime = b.StartTime, EndTime = b.EndTime }).ToList(),
+                    IsActive = true, CreatedAt = now, UpdatedAt = now
+                }));
+                logger.LogInformation("Added a demo weekly schedule for {Email}.", doctor.Email);
+            }
+
+            var result = await generator.GenerateSlotsAsync(doctor.Id);
+            logger.LogInformation("Demo slot generation for {Email}: {Message}", doctor.Email, result.Message);
+        }
     }
 
     /// <summary>Gives the demo patient sample history so the F8 pages are not empty.</summary>

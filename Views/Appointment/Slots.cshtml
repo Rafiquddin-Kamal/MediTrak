@@ -1,0 +1,82 @@
+@model SlotPickerViewModel
+@{
+    ViewData["Title"] = "Choose a time";
+}
+<section class="page-heading">
+    <div>
+        <span class="eyebrow">@(Model.ForAnotherPatient ? "RECEPTION DESK" : "BOOK A VISIT")</span>
+        <h1>@Model.DoctorName</h1>
+        <p class="text-muted">
+            @Model.Specialty · Consultation fee @Model.Fee
+            @if (Model.ForAnotherPatient)
+            {
+                <text> · Booking for <strong>@Model.PatientName</strong></text>
+            }
+        </p>
+    </div>
+    <a asp-action="Book" asp-route-patientId="@Model.PatientId" class="btn btn-outline-secondary">Back to doctors</a>
+</section>
+
+<partial name="_StatusMessage" />
+@if (TempData["BookingError"] is string bookingError)
+{
+    <div class="alert alert-danger" role="alert">@bookingError</div>
+}
+
+<div class="dashboard-card">
+    <div class="section-heading">
+        <div><h2>Time slots</h2><p>Times are in clinic time (Asia/Dhaka) for the next @Model.WindowDays days. Greyed-out times are already booked. One booking per doctor per day.</p></div>
+        <span class="count-pill">@Model.OpenCount open</span>
+    </div>
+    @if (Model.OpenCount == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-state-icon">◷</div>
+            <h3>No open slots</h3>
+            <p>@Model.DoctorName has no free time in the next @Model.WindowDays days. Try another doctor or check again later.</p>
+            <a asp-action="Book" asp-route-patientId="@Model.PatientId" class="btn btn-primary">Choose another doctor</a>
+        </div>
+    }
+    @if (Model.Days.Count > 0)
+    {
+        <div class="slot-legend"><span>Available</span><span class="legend-booked">Booked</span><span class="legend-yours">Your booking</span></div>
+        @foreach (var day in Model.Days)
+        {
+            <div class="slot-day">
+                <h3>@day.DayLabel</h3>
+                <div class="slot-grid">
+                    @foreach (var slot in day.Slots)
+                    {
+                        if (!slot.CanBook)
+                        {
+                            <div class="slot-button slot-unavailable @(slot.IsYours ? "slot-yours" : "")" aria-disabled="true"
+                                 title="@(slot.IsYours ? "You have booked this time" : "This time is already booked")">
+                                <strong>@slot.TimeLabel</strong>
+                                <small>@slot.HospitalName · @slot.StateLabel</small>
+                            </div>
+                            continue;
+                        }
+                        <form asp-action="Book" method="post" class="slot-form"
+                              data-confirm="Book @Model.DoctorName on @day.DayLabel, @slot.TimeLabel at @slot.HospitalName?">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="SlotId" value="@slot.SlotId" />
+                            <input type="hidden" name="DoctorId" value="@Model.DoctorId" />
+                            @if (Model.ForAnotherPatient)
+                            {
+                                <input type="hidden" name="PatientId" value="@Model.PatientId" />
+                            }
+                            <button type="submit" class="slot-button">
+                                <strong>@slot.TimeLabel</strong>
+                                <small>@slot.HospitalName</small>
+                            </button>
+                        </form>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/appointments.js" asp-append-version="true"></script>
+}

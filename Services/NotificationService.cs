@@ -45,6 +45,12 @@ public sealed class NotificationService : INotificationService
         return await _notifications.GetForRecipientAsync(recipientUserId, limit);
     }
 
+    public async Task<IReadOnlyList<Notification>> GetUnreadAsync(string recipientUserId, NotificationCategory category, string title)
+    {
+        if (string.IsNullOrWhiteSpace(recipientUserId) || string.IsNullOrWhiteSpace(title)) return Array.Empty<Notification>();
+        return await _notifications.GetUnreadAsync(recipientUserId, category, title);
+    }
+
     public Task<long> GetUnreadCountAsync(string recipientUserId)
     {
         if (string.IsNullOrWhiteSpace(recipientUserId)) return Task.FromResult(0L);

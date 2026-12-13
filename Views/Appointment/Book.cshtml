@@ -1,0 +1,63 @@
+@model DoctorPickerViewModel
+@{
+    ViewData["Title"] = "Book an appointment";
+}
+<section class="page-heading">
+    <div>
+        <span class="eyebrow">@(Model.ForAnotherPatient ? "RECEPTION DESK" : "BOOK A VISIT")</span>
+        <h1>Choose a doctor</h1>
+        <p class="text-muted">
+            @if (Model.ForAnotherPatient)
+            {
+                <text>Booking for <strong>@Model.PatientName</strong>. </text>
+            }
+            Only approved doctors who are accepting bookings are listed.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        @if (Model.ForAnotherPatient)
+        {
+            <a asp-action="Book" class="btn btn-outline-secondary">Change patient</a>
+        }
+        <a asp-action="Mine" asp-route-patientId="@Model.PatientId" class="btn btn-outline-secondary">@(Model.ForAnotherPatient ? "Patient's appointments" : "My appointments")</a>
+    </div>
+</section>
+
+<partial name="_StatusMessage" />
+@if (TempData["BookingError"] is string bookingError)
+{
+    <div class="alert alert-danger">@bookingError</div>
+}
+
+<div class="dashboard-card">
+    <div class="section-heading">
+        <div><h2>Doctors</h2><p>Pick a doctor to see their open time slots.</p></div>
+        <span class="count-pill">@Model.Doctors.Count available</span>
+    </div>
+    @if (Model.Doctors.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-state-icon">✚</div>
+            <h3>No doctors are accepting bookings</h3>
+            <p>Please check again later.</p>
+        </div>
+    }
+    else
+    {
+        <div class="doctor-grid">
+            @foreach (var doctor in Model.Doctors)
+            {
+                var plainName = doctor.Name.Replace("Dr.", "").Trim();
+                var initial = plainName.Length > 0 ? plainName[..1].ToUpperInvariant() : "D";
+                <a class="doctor-option" asp-action="Slots" asp-route-id="@doctor.Id" asp-route-patientId="@Model.PatientId">
+                    <span class="doctor-avatar">@initial</span>
+                    <span class="doctor-meta">
+                        <strong>@doctor.Name</strong>
+                        <small>@doctor.Specialty</small>
+                    </span>
+                    <span class="doctor-fee">@doctor.Fee<small>fee</small></span>
+                </a>
+            }
+        </div>
+    }
+</div>

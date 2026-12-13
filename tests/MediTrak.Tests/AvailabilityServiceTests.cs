@@ -92,6 +92,16 @@ public sealed class AvailabilityServiceTests
     }
 
     [Fact]
+    public async Task Second_run_reports_existing_slots_not_conflicts()
+    {
+        await _service.GenerateSlotsAsync(DoctorId);
+        var second = await _service.GenerateSlotsAsync(DoctorId);
+        Assert.Equal(6, second.AlreadyExistedCount);
+        Assert.Equal(0, second.SkippedConflictCount);
+        Assert.DoesNotContain("overlap", second.Message);
+    }
+
+    [Fact]
     public async Task Unapproved_doctor_cannot_publish_slots()
     {
         _doctors.GetByUserIdAsync(DoctorId).Returns(new DoctorProfile { Id = DoctorId, VerificationStatus = DoctorVerificationStatus.Pending });

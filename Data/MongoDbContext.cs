@@ -98,4 +98,7 @@ public class MongoDbContext
 
     public IMongoCollection<Slot> Slots =>
         Database.GetCollection<Slot>(_settings.SlotsCollectionName);
+
+    public IMongoCollection<Appointment> Appointments =>
+        Database.GetCollection<Appointment>(_settings.AppointmentsCollectionName);
 }

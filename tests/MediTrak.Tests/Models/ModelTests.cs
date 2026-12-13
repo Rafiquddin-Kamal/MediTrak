@@ -111,3 +111,50 @@ public class FormValidationTests
     public void History_form_Validate_needs_severity_for_allergies(HistoryItemType type, AllergySeverity? severity, bool valid) =>
         Assert.Equal(valid, IsValid(new HistoryItemFormViewModel { PatientId = Sample.PatientId, Type = type, Description = "x", Severity = severity }));
 }
+
+public class AppointmentTests
+{
+    [Theory]
+    [InlineData(AppointmentStatus.Booked, true), InlineData(AppointmentStatus.Confirmed, true),
+     InlineData(AppointmentStatus.CheckedIn, true), InlineData(AppointmentStatus.InConsultation, true),
+     InlineData(AppointmentStatus.Completed, false), InlineData(AppointmentStatus.Cancelled, false), InlineData(AppointmentStatus.NoShow, false)]
+    public void Only_statuses_that_hold_the_slot_are_active(AppointmentStatus status, bool active) =>
+        Assert.Equal(active, Appointment.IsActiveStatus(status));
+
+    [Fact]
+    public void All_F11_statuses_are_defined_now() =>
+        Assert.Equal(["Booked", "Confirmed", "CheckedIn", "InConsultation", "Completed", "Cancelled", "NoShow"], Enum.GetNames<AppointmentStatus>());
+
+    [Fact]
+    public void ClinicDate_is_formatted_the_same_in_every_culture()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("ar-SA"); // non-Gregorian calendar
+            Assert.Equal("2026-03-11", Appointment.ToClinicDate(new DateTime(2026, 3, 11, 0, 30, 0)));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void New_appointment_starts_booked_active_and_never_rescheduled()
+    {
+        var a = new Appointment();
+        Assert.Equal(AppointmentStatus.Booked, a.Status);
+        Assert.True(a.IsActive);
+        Assert.Equal(0, a.RescheduleCount);
+    }
+
+    [Fact]
+    public void Booking_form_requires_a_slot_and_a_doctor()
+    {
+        var errors = new List<ValidationResult>();
+        var form = new BookAppointmentFormModel { SlotId = "", DoctorId = "" };
+        Assert.False(Validator.TryValidateObject(form, new ValidationContext(form), errors, true));
+        Assert.Equal(2, errors.Count);
+    }
+}

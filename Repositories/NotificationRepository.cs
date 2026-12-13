@@ -23,6 +23,12 @@ public sealed class NotificationRepository : INotificationRepository
             .ToListAsync();
     }
 
+    public Task<List<Notification>> GetUnreadAsync(string recipientUserId, NotificationCategory category, string title, int limit = 20) =>
+        _notifications.Find(n => n.RecipientUserId == recipientUserId && !n.IsRead && n.Category == category && n.Title == title)
+            .SortByDescending(n => n.CreatedAt)
+            .Limit(Math.Clamp(limit, 1, 100))
+            .ToListAsync();
+
     public Task<long> CountUnreadAsync(string recipientUserId) =>
         _notifications.CountDocumentsAsync(n => n.RecipientUserId == recipientUserId && !n.IsRead);
 

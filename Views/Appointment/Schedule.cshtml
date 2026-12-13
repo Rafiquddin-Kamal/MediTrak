@@ -1,0 +1,66 @@
+@model DoctorScheduleViewModel
+@{
+    ViewData["Title"] = "My appointments";
+}
+<section class="page-heading">
+    <div>
+        <span class="eyebrow">DOCTOR WORKSPACE</span>
+        <h1>Appointments</h1>
+        <p class="text-muted">Your bookings from today through the next @Model.WindowDays days, in clinic time (Asia/Dhaka). Open a patient's name to see their health record.</p>
+    </div>
+    <a asp-controller="Availability" asp-action="Index" class="btn btn-outline-secondary">Manage availability</a>
+</section>
+
+<partial name="_StatusMessage" />
+
+<div class="dashboard-card">
+    <div class="section-heading">
+        <div><h2>Schedule</h2><p>Grouped by day, earliest first.</p></div>
+        <span class="count-pill">@Model.AppointmentCount booked</span>
+    </div>
+    @if (Model.Days.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-state-icon">◷</div>
+            <h3>No appointments yet</h3>
+            <p>When patients book your open slots, they appear here.</p>
+            <a asp-controller="Availability" asp-action="Index" class="btn btn-primary">Open availability</a>
+        </div>
+    }
+    else
+    {
+        @foreach (var day in Model.Days)
+        {
+            <div class="slot-day">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h3 class="mb-0">@day.DayLabel</h3>
+                    <form asp-controller="Availability" asp-action="RemoveDay" method="post"
+                          data-confirm="Remove @day.DayLabel from your schedule? Every booking that day is cancelled and the patients are notified.">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="date" value="@day.Date" />
+                        <input type="hidden" name="returnTo" value="Schedule" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Remove this day</button>
+                    </form>
+                </div>
+                <div class="table-responsive">
+                    <table class="table align-middle availability-table appointment-table">
+                        <thead><tr><th>Time</th><th>Patient</th><th>Hospital</th><th>Booked</th><th>Status</th><th class="text-end">Record</th></tr></thead>
+                        <tbody>
+                        @foreach (var item in day.Appointments)
+                        {
+                            <tr>
+                                <td><strong>@item.TimeLabel</strong></td>
+                                <td><a asp-controller="HealthRecord" asp-action="Record" asp-route-id="@item.PatientId" class="fw-semibold">@item.PatientName</a></td>
+                                <td>@item.HospitalName</td>
+                                <td>@item.BookedBy</td>
+                                <td><span class="status-pill @item.StatusCss">@item.Status</span></td>
+                                <td class="text-end"><a asp-controller="HealthRecord" asp-action="Record" asp-route-id="@item.PatientId" class="btn btn-sm btn-outline-secondary">Health record ›</a></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+</div>

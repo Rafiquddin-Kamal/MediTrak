@@ -1,5 +1,11 @@
 @using System.Security.Claims
 <!DOCTYPE html>
+@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+    string AppointmentLink(params string[] actions) =>
+        currentController == "Appointment" && actions.Contains(currentAction) ? "active" : "";
+}
 <html lang="en" data-theme="light">
 <head>
     <meta charset="utf-8" />
@@ -31,6 +37,18 @@
                     <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "HealthRecord" ? "active" : "")" asp-controller="HealthRecord" asp-action="Index">
                         <span class="nav-symbol">♡</span><span>My health record</span>
                     </a>
+                    <a class="sidebar-link @AppointmentLink("Book", "Slots")" asp-controller="Appointment" asp-action="Book">
+                        <span class="nav-symbol">✎</span><span>Book appointment</span>
+                    </a>
+                    <a class="sidebar-link @AppointmentLink("Mine")" asp-controller="Appointment" asp-action="Mine">
+                        <span class="nav-symbol">▦</span><span>My appointments</span>
+                    </a>
+                }
+                @if (User.IsInRole("Receptionist"))
+                {
+                    <a class="sidebar-link @AppointmentLink("Book", "Slots", "Mine")" asp-controller="Appointment" asp-action="Book">
+                        <span class="nav-symbol">✎</span><span>Book for a patient</span>
+                    </a>
                 }
                 @if (User.IsInRole("Admin"))
                 {
@@ -42,6 +60,9 @@
                 {
                     <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Availability" ? "active" : "")" asp-controller="Availability" asp-action="Index">
                         <span class="nav-symbol">◷</span><span>My availability</span>
+                    </a>
+                    <a class="sidebar-link @AppointmentLink("Schedule")" asp-controller="Appointment" asp-action="Schedule">
+                        <span class="nav-symbol">▦</span><span>Appointments</span>
                     </a>
                     <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "HealthRecord" ? "active" : "")" asp-controller="HealthRecord" asp-action="Patients">
                         <span class="nav-symbol">▤</span><span>Patient records</span>
@@ -83,6 +104,10 @@
         </header>
 
         <main class="page-content">
+            @if (User.IsInRole("Patient"))
+            {
+                @await Component.InvokeAsync("CancellationNotices")
+            }
             @RenderBody()
         </main>
         <footer class="app-footer">&copy; @DateTime.Now.Year MediTrak <span>•</span> Better care, clearer connections.</footer>

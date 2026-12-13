@@ -3,6 +3,18 @@ using MongoDB.Bson.Serialization.Attributes;
 
 namespace MediTrack.Web.Models;
 
+/// <summary>F2: whether a slot on the booking page can be chosen, from the point of view of the patient being booked for.</summary>
+public enum SlotAvailability
+{
+    Available,
+    /// <summary>Booked by another patient: shown greyed out, cannot be chosen.</summary>
+    Booked,
+    /// <summary>Held for a waitlisted patient (F5): shown greyed out.</summary>
+    OnHold,
+    /// <summary>Booked by the patient being booked for.</summary>
+    YourBooking
+}
+
 public enum SlotStatus
 {
     Open,

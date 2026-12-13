@@ -48,6 +48,8 @@ public sealed class AvailabilityManagementServiceTests
         var result = await _service.CreateAsync(DoctorId, Template(HospitalB, "11:00", "13:00"));
 
         Assert.Equal(AvailabilityManagementOutcome.Conflict, result.Outcome);
+        Assert.Contains("Hospital A", result.Message);                // the hospital's name, not its database id
+        Assert.DoesNotContain(HospitalA, result.Message);
         await _templates.DidNotReceive().CreateAsync(Arg.Any<AvailabilityTemplate>());
     }
 
