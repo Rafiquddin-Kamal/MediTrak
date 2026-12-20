@@ -1,0 +1,28 @@
+MediTrak — F11 Visit Status Tracking (implementation batch)
+
+Included:
+- Patient-only confirmation of their own future Booked appointment (Booked -> Confirmed).
+- Conditional status update in AppointmentRepository to prevent stale/concurrent transitions.
+- Automatic No-show processing after the exact 15-minute grace boundary.
+- Only active Booked/Confirmed appointments are eligible; CheckedIn and InConsultation are never marked NoShow.
+- No-show updates set Status and IsActive together, releasing the active-booking uniqueness constraint.
+- NoShowWorker runs once per minute using a scoped service and logs failures for retry on the next pass.
+- In-app notifications to patient and doctor when a no-show is recorded.
+- Confirm visit action on the patient's upcoming appointment list.
+- Six focused VisitStatusService tests and controller test constructor update.
+- README roadmap updated.
+
+Important:
+- This is the F11 core batch, not a claim that every future transition has been centralized. F10 currently performs its checked-in / in-consultation / completed transitions in QueueRepository; F3 will own patient cancellation and rescheduling. Those integrations should be consolidated when F3 is implemented.
+- The current environment does not have the .NET SDK, so dotnet build and xUnit could not be run here. Run the verification commands below on the Windows development machine before treating F11 as complete.
+
+Verify:
+  dotnet build
+  dotnet run --project tests/MediTrak.Tests
+
+Browser checks:
+1. Log in as a patient and confirm a future Booked appointment. It should become Confirmed.
+2. Try to confirm another patient's appointment (must be denied).
+3. Try to confirm an already Confirmed appointment (must be rejected).
+4. Create a test appointment that remains Booked, let its scheduled start pass by 15 minutes, and wait for the worker's next minute pass. It should become No-show.
+5. Check that a CheckedIn appointment is never changed to No-show.

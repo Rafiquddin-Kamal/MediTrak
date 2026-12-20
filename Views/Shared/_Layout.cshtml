@@ -43,11 +43,17 @@
                     <a class="sidebar-link @AppointmentLink("Mine")" asp-controller="Appointment" asp-action="Mine">
                         <span class="nav-symbol">▦</span><span>My appointments</span>
                     </a>
+                    <a class="sidebar-link @(currentController == "Queue" ? "active" : "")" asp-controller="Queue" asp-action="Mine">
+                        <span class="nav-symbol">◷</span><span>Today's queue token</span>
+                    </a>
                 }
                 @if (User.IsInRole("Receptionist"))
                 {
                     <a class="sidebar-link @AppointmentLink("Book", "Slots", "Mine")" asp-controller="Appointment" asp-action="Book">
                         <span class="nav-symbol">✎</span><span>Book for a patient</span>
+                    </a>
+                    <a class="sidebar-link @(currentController == "Queue" ? "active" : "")" asp-controller="Queue" asp-action="CheckIn">
+                        <span class="nav-symbol">◷</span><span>Queue check-in</span>
                     </a>
                 }
                 @if (User.IsInRole("Admin"))
@@ -63,6 +69,9 @@
                     </a>
                     <a class="sidebar-link @AppointmentLink("Schedule")" asp-controller="Appointment" asp-action="Schedule">
                         <span class="nav-symbol">▦</span><span>Appointments</span>
+                    </a>
+                    <a class="sidebar-link @(currentController == "Queue" ? "active" : "")" asp-controller="Queue" asp-action="Doctor">
+                        <span class="nav-symbol">◷</span><span>Today's queue</span>
                     </a>
                     <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "HealthRecord" ? "active" : "")" asp-controller="HealthRecord" asp-action="Patients">
                         <span class="nav-symbol">▤</span><span>Patient records</span>

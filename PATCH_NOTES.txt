@@ -1,24 +1,19 @@
-MediTrak – Admin-only doctor registration patch
+F10 – Queue & Token Management implementation patch
 
-Files are relative to the MediTrak project root. Extract this ZIP directly into the project folder and allow files to be replaced.
+Included:
+- QueueToken / QueueTokenStatus / atomic per-doctor-per-Dhaka-day counter model.
+- queueTokens and queueCounters collections, MongoDB indexes, and mongosh JSON-schema validators.
+- Repository transaction for check-in, call-next and completion; unique token per appointment.
+- Queue service rules: receptionist-only check-in, 60-minute early window, today's clinic date,
+  emergency-first ordering, queue position and estimated wait, ownership checks and notifications.
+- QueueController, view models, receptionist check-in page, doctor queue page, patient token page,
+  15-second patient status polling, role navigation and patient dashboard card.
+- Service, repository and controller authorization/antiforgery tests.
+- Schedule removal now leaves CheckedIn and InConsultation appointments untouched.
+- README F10 implementation notes and manual Q1–Q12 verification checklist.
 
-What it adds:
-- Admin-only DoctorManagement page at /DoctorManagement.
-- Admin-only POST endpoint protected by [Authorize(Roles = "Admin")] and antiforgery validation.
-- Doctor user creation through the existing AuthService, which hashes passwords.
-- DoctorProfile linked by the same user ID and marked Approved.
-- Duplicate email and licence number checks.
-- Admin-only sidebar navigation link.
-- Public patient registration is unchanged.
-
-Notes:
-- This patch collects name, email, password, specialty, licence number and consultation fee.
-- Department/hospital assignment is not included in this first version; the profile DepartmentId remains unset.
-- Existing DoctorProfile unique licence index remains in force.
-- No application build or tests were run while preparing this patch because the .NET SDK is not available in this environment.
-
-After extraction, run:
-  dotnet build
-  dotnet run --project tests/MediTrak.Tests
-
-Then start the app, sign in as the Demo Admin account, and open Manage doctors in the sidebar.
+Important:
+- MongoDB transactions require a replica set. On a standalone MongoDB server, transaction tests
+  are skipped and queue check-in/call/complete return a clear database-unavailable result.
+- The patch is not marked Done in the README until local build, tests and browser checks pass.
+- No package dependencies were added.

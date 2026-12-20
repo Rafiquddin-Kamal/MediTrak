@@ -14,6 +14,7 @@ public static class DbSeeder
 
         await MongoConnectionCheck.VerifyAsync(context, logger);
         await CreateIndexesAsync(context);
+        await QueueIndexes.CreateAsync(context);
         await RemoveLegacyPatientProfileIndexAsync(context, logger);
 
         if (!isDevelopment) return;

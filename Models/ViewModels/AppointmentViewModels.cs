@@ -19,6 +19,7 @@ public sealed class DoctorPickerViewModel
     /// <summary>Set only when a Receptionist books for someone else; carried through every booking link.</summary>
     public string? PatientId { get; set; }
     public string PatientName { get; set; } = string.Empty;
+    public string? RescheduleAppointmentId { get; set; }
     public bool ForAnotherPatient => PatientId is not null;
     public List<DoctorListItem> Doctors { get; set; } = [];
 }
@@ -30,6 +31,7 @@ public sealed class SlotPickerViewModel
 {
     public string? PatientId { get; set; }
     public string PatientName { get; set; } = string.Empty;
+    public string? RescheduleAppointmentId { get; set; }
     public bool ForAnotherPatient => PatientId is not null;
     public string DoctorId { get; set; } = string.Empty;
     public string DoctorName { get; set; } = string.Empty;
@@ -68,6 +70,7 @@ public sealed class BookAppointmentFormModel
 
     /// <summary>Receptionist only; a Patient always books for themselves.</summary>
     public string? PatientId { get; set; }
+    public string? RescheduleAppointmentId { get; set; }
 }
 
 /// <summary>A patient's appointments (their own, or the chosen patient's for a Receptionist).</summary>
@@ -102,7 +105,8 @@ public sealed record AppointmentItem(
     string Status,
     string StatusCss,
     string BookedBy,
-    string? Note = null);
+    string? Note = null,
+    bool CanConfirm = false, bool CanCancel = false, bool CanReschedule = false);
 
 /// <summary>Unread "Appointment cancelled" notifications shown at the top of every page for a patient.</summary>
 public sealed class CancellationNoticesViewModel

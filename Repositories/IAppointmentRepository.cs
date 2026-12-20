@@ -20,7 +20,19 @@ public enum SlotRelease
     /// <summary>The slot stays but becomes Blocked (the doctor removed that day), so it is never offered or regenerated.</summary>
     Block,
     /// <summary>The slot is deleted (the doctor removed the weekly schedule it came from).</summary>
-    Delete
+    Delete,
+    /// <summary>The slot becomes Open again and can be booked by another patient.</summary>
+    Open
+}
+
+public enum RescheduleWriteResult
+{
+    Rescheduled,
+    SlotTaken,
+    AlreadyInactive,
+    RescheduleLimitReached,
+    DuplicateDay,
+    TransactionsUnsupported
 }
 
 public enum CancelWriteResult
@@ -34,6 +46,12 @@ public enum CancelWriteResult
 public interface IAppointmentRepository
 {
     Task<Appointment?> GetByIdAsync(string id);
+
+    /// <summary>Conditionally changes one appointment status; expectedStatus prevents stale or illegal transitions.</summary>
+    Task<bool> TryTransitionStatusAsync(string appointmentId, AppointmentStatus expectedStatus, AppointmentStatus newStatus, bool isActive, DateTime nowUtc);
+
+    /// <summary>Marks eligible Booked/Confirmed appointments as NoShow after the configured grace period.</summary>
+    Task<List<Appointment>> MarkOverdueNoShowsAsync(DateTime cutoffUtc, DateTime nowUtc);
 
     /// <summary>All of the patient's appointments, earliest first.</summary>
     Task<List<Appointment>> GetForPatientAsync(string patientId);
@@ -50,7 +68,10 @@ public interface IAppointmentRepository
     /// In one transaction: marks the appointment Cancelled (only if it is still active) with the reason,
     /// and blocks or deletes its slot. Either both change or neither.
     /// </summary>
-    Task<CancelWriteResult> CancelAndReleaseSlotAsync(Appointment appointment, string reason, SlotRelease release, DateTime nowUtc);
+    Task<CancelWriteResult> CancelAndReleaseSlotAsync(Appointment appointment, string reason, SlotRelease release, DateTime nowUtc, bool enforcePatientChangeCutoff = false, bool recordLateCancellationStrike = false);
+
+    /// <summary>Atomically reserves the replacement slot, updates the appointment, and reopens its old slot.</summary>
+    Task<RescheduleWriteResult> RescheduleAsync(Appointment appointment, Slot replacement, DateTime nowUtc);
 
     Task<bool> HasActiveOnDayAsync(string patientId, string doctorId, string clinicDate);
 

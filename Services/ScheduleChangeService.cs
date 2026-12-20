@@ -172,7 +172,10 @@ public sealed class ScheduleChangeService : IScheduleChangeService
         IEnumerable<Appointment> appointments, string reason, SlotRelease release, DateTime now)
     {
         var cancelled = 0;
-        foreach (var appointment in appointments.Where(a => a.StartUtc > now))
+        // Once a patient has checked in or entered consultation, removing the schedule must not
+        // cancel an in-progress visit. F11 will later centralize these status transitions.
+        foreach (var appointment in appointments.Where(a => a.StartUtc > now &&
+                     a.Status is not (AppointmentStatus.CheckedIn or AppointmentStatus.InConsultation)))
         {
             var written = await _appointments.CancelAndReleaseSlotAsync(appointment, reason, release, now);
             if (written == CancelWriteResult.TransactionsUnsupported)

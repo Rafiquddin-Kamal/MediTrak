@@ -1,6 +1,7 @@
 using MediTrack.Web.Data;
 using MediTrack.Web.Models;
 using MongoDB.Driver;
+using MongoDB.Bson;
 
 namespace MediTrack.Web.Repositories;
 
@@ -22,5 +23,13 @@ public sealed class PatientProfileRepository : IPatientProfileRepository
             throw new ArgumentException("A patient user ID is required for replacement.", nameof(profile));
 
         return _profiles.ReplaceOneAsync(p => p.Id == profile.Id, profile);
+    }
+
+    public async Task<DateTime?> RegisterBookingStrikeAsync(string userId, DateTime nowUtc)
+    {
+        var update = BookingPolicyStrikeUpdate.Create(nowUtc);
+        var profile = await _profiles.FindOneAndUpdateAsync(p => p.Id == userId, update,
+            new FindOneAndUpdateOptions<PatientProfile> { ReturnDocument = ReturnDocument.After, IsUpsert = true }).ConfigureAwait(false);
+        return profile?.BlockedUntil;
     }
 }

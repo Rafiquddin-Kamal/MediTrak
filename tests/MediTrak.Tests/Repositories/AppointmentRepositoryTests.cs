@@ -353,10 +353,10 @@ public class ScheduleChangeRepositoryTests(MongoFixture mongo)
 
     private async Task<Slot?> SlotNow(string id) => await mongo.Context.Slots.Find(s => s.Id == id).FirstOrDefaultAsync(Ct);
 
-    private async Task<(AppointmentRepository Repo, Slot Slot, Appointment Booking)> Booked(string? patientId = null, string clinicDate = "2031-01-01")
+    private async Task<(AppointmentRepository Repo, Slot Slot, Appointment Booking)> Booked(string? patientId = null, string clinicDate = "2031-01-01", int hoursAhead = 2)
     {
         var repo = new AppointmentRepository(mongo.RequireTransactions());
-        var slot = await StoredSlot(NewId(), Now.AddHours(2));
+        var slot = await StoredSlot(NewId(), Now.AddHours(hoursAhead));
         var booking = For(slot, patientId ?? NewId(), clinicDate);
         Assert.Equal(BookingWriteResult.Booked, await repo.BookAsync(booking, Now));
         return (repo, slot, booking);
@@ -377,6 +377,91 @@ public class ScheduleChangeRepositoryTests(MongoFixture mongo)
         var after = await SlotNow(slot.Id!);
         Assert.Equal(SlotStatus.Blocked, after!.Status);
         Assert.Null(after.AppointmentId);
+    }
+
+    [Fact]
+    public async Task Cancel_with_Open_releases_the_slot_for_rebooking()
+    {
+        var (repo, slot, booking) = await Booked();
+
+        Assert.Equal(CancelWriteResult.Cancelled, await repo.CancelAndReleaseSlotAsync(booking, "Patient cancelled.", SlotRelease.Open, Now));
+
+        var released = await SlotNow(slot.Id!);
+        Assert.Equal(SlotStatus.Open, released!.Status);
+        Assert.Null(released.AppointmentId);
+        Assert.False((await repo.GetByIdAsync(booking.Id!))!.IsActive);
+    }
+
+    [Fact]
+    public async Task Late_cancellation_records_the_patient_strike_in_the_same_transaction()
+    {
+        var (repo, _, booking) = await Booked(hoursAhead: 3);
+        await mongo.Context.PatientProfiles.InsertOneAsync(new PatientProfile
+        {
+            Id = booking.PatientId, CreatedAt = Now
+        }, cancellationToken: Ct);
+
+        Assert.Equal(CancelWriteResult.Cancelled, await repo.CancelAndReleaseSlotAsync(
+            booking, "Patient cancelled late.", SlotRelease.Open, Now,
+            enforcePatientChangeCutoff: true, recordLateCancellationStrike: true));
+
+        var profile = await mongo.Context.PatientProfiles.Find(p => p.Id == booking.PatientId).SingleAsync(Ct);
+        Assert.Single(profile.BookingPolicyStrikes);
+        Assert.Equal(Now, profile.BookingPolicyStrikes[0]);
+    }
+
+    [Fact]
+    public async Task RescheduleAsync_atomically_moves_appointment_and_releases_original_slot()
+    {
+        var (repo, originalSlot, booking) = await Booked(hoursAhead: 3);
+        var replacement = await StoredSlot(NewId(), Now.AddHours(5));
+        booking.SlotId = originalSlot.Id!;
+        booking.DoctorId = replacement.DoctorId;
+        booking.HospitalId = replacement.HospitalId;
+        booking.ClinicDate = "2031-01-02";
+        booking.DoctorName = "Replacement doctor";
+        booking.HospitalName = "Replacement hospital";
+
+        Assert.Equal(RescheduleWriteResult.Rescheduled, await repo.RescheduleAsync(booking, replacement, Now));
+
+        var saved = await repo.GetByIdAsync(booking.Id!);
+        Assert.Equal(replacement.Id, saved!.SlotId);
+        Assert.Equal(replacement.StartUtc, saved.StartUtc);
+        Assert.Equal("2031-01-02", saved.ClinicDate);
+        Assert.Equal(1, saved.RescheduleCount);
+        Assert.True(saved.IsActive);
+        var oldAfter = await SlotNow(originalSlot.Id!);
+        Assert.Equal(SlotStatus.Open, oldAfter!.Status);
+        Assert.Null(oldAfter.AppointmentId);
+        var newAfter = await SlotNow(replacement.Id!);
+        Assert.Equal(SlotStatus.Booked, newAfter!.Status);
+        Assert.Equal(booking.Id, newAfter.AppointmentId);
+    }
+
+    [Fact]
+    public async Task RescheduleAsync_enforces_the_two_reschedule_limit_atomically()
+    {
+        var (repo, originalSlot, booking) = await Booked(hoursAhead: 3);
+        await mongo.Context.Appointments.UpdateOneAsync(a => a.Id == booking.Id,
+            MongoDB.Driver.Builders<Appointment>.Update.Set(a => a.RescheduleCount, 2), cancellationToken: Ct);
+        var replacement = await StoredSlot(NewId(), Now.AddHours(5));
+
+        Assert.Equal(RescheduleWriteResult.RescheduleLimitReached, await repo.RescheduleAsync(booking, replacement, Now));
+        Assert.Equal(originalSlot.Id, (await repo.GetByIdAsync(booking.Id!))!.SlotId);
+        Assert.Equal(SlotStatus.Open, (await SlotNow(replacement.Id!))!.Status);
+    }
+
+    [Fact]
+    public async Task RescheduleAsync_rolls_back_if_replacement_slot_is_unavailable()
+    {
+        var (repo, originalSlot, booking) = await Booked(hoursAhead: 3);
+        var replacement = await StoredSlot(NewId(), Now.AddHours(5), SlotStatus.Booked);
+
+        Assert.Equal(RescheduleWriteResult.SlotTaken, await repo.RescheduleAsync(booking, replacement, Now));
+        var saved = await repo.GetByIdAsync(booking.Id!);
+        Assert.Equal(originalSlot.Id, saved!.SlotId);
+        Assert.Equal(0, saved.RescheduleCount);
+        Assert.Equal(SlotStatus.Booked, (await SlotNow(originalSlot.Id!))!.Status);
     }
 
     [Fact]
@@ -541,4 +626,78 @@ public class ScheduleChangeRepositoryTests(MongoFixture mongo)
 
         Assert.Equal([newer.Id, older.Id], unread.Select(n => n.Id));
     }
+
+    // ------------------------------------------------------------------ F11 – deterministic No-show repository integration tests
+
+    private static Appointment NoShowAppointment(DateTime startUtc,
+        AppointmentStatus status = AppointmentStatus.Booked, bool isActive = true)
+    {
+        var patientId = NewId();
+        return new Appointment
+        {
+            Id = NewId(), SlotId = NewId(), PatientId = patientId, PatientName = "No-show patient",
+            DoctorId = NewId(), DoctorName = "No-show doctor", HospitalId = NewId(), HospitalName = "Test hospital",
+            StartUtc = startUtc, EndUtc = startUtc.AddMinutes(30), ClinicDate = startUtc.AddHours(6).ToString("yyyy-MM-dd"),
+            Status = status, IsActive = isActive, BookedByUserId = patientId, BookedByRole = Role.Patient,
+            CreatedAt = Now
+        };
+    }
+
+    [Fact]
+    public async Task MarkOverdueNoShows_marks_booked_and_confirmed_at_or_before_exact_cutoff_only()
+    {
+        var repo = new AppointmentRepository(mongo.Context);
+        var cutoff = DateTime.SpecifyKind(Now.AddHours(-1), DateTimeKind.Utc);
+        var bookedAtBoundary = NoShowAppointment(cutoff, AppointmentStatus.Booked);
+        var confirmedBeforeBoundary = NoShowAppointment(cutoff.AddMinutes(-5), AppointmentStatus.Confirmed);
+        var notYetEligible = NoShowAppointment(cutoff.AddMilliseconds(1), AppointmentStatus.Booked);
+        var checkedIn = NoShowAppointment(cutoff.AddMinutes(-10), AppointmentStatus.CheckedIn);
+        var inConsultation = NoShowAppointment(cutoff.AddMinutes(-20), AppointmentStatus.InConsultation);
+        var inactiveBooked = NoShowAppointment(cutoff.AddMinutes(-20), AppointmentStatus.Booked, isActive: false);
+        var cancelled = NoShowAppointment(cutoff.AddMinutes(-20), AppointmentStatus.Cancelled);
+        var completed = NoShowAppointment(cutoff.AddMinutes(-20), AppointmentStatus.Completed);
+        var appointments = new[] { bookedAtBoundary, confirmedBeforeBoundary, notYetEligible, checkedIn,
+            inConsultation, inactiveBooked, cancelled, completed };
+        await mongo.Context.Appointments.InsertManyAsync(appointments, cancellationToken: Ct);
+
+        var changed = await repo.MarkOverdueNoShowsAsync(cutoff, Now);
+
+        Assert.Equal(2, changed.Count);
+        Assert.Contains(changed, a => a.Id == bookedAtBoundary.Id);
+        Assert.Contains(changed, a => a.Id == confirmedBeforeBoundary.Id);
+        var appointmentIds = appointments.Select(a => a.Id).ToArray();
+        var stored = await mongo.Context.Appointments.Find(a => appointmentIds.Contains(a.Id)).ToListAsync(Ct);
+        Assert.Equal(AppointmentStatus.NoShow, stored.Single(a => a.Id == bookedAtBoundary.Id).Status);
+        Assert.Equal(AppointmentStatus.NoShow, stored.Single(a => a.Id == confirmedBeforeBoundary.Id).Status);
+        Assert.Equal(Now, stored.Single(a => a.Id == bookedAtBoundary.Id).UpdatedAt);
+        Assert.Equal(Now, stored.Single(a => a.Id == confirmedBeforeBoundary.Id).UpdatedAt);
+        Assert.False(stored.Single(a => a.Id == bookedAtBoundary.Id).IsActive);
+        Assert.Equal(AppointmentStatus.Booked, stored.Single(a => a.Id == notYetEligible.Id).Status);
+        Assert.Equal(AppointmentStatus.CheckedIn, stored.Single(a => a.Id == checkedIn.Id).Status);
+        Assert.Equal(AppointmentStatus.InConsultation, stored.Single(a => a.Id == inConsultation.Id).Status);
+        Assert.Equal(AppointmentStatus.Booked, stored.Single(a => a.Id == inactiveBooked.Id).Status);
+        Assert.Equal(AppointmentStatus.Cancelled, stored.Single(a => a.Id == cancelled.Id).Status);
+        Assert.Equal(AppointmentStatus.Completed, stored.Single(a => a.Id == completed.Id).Status);
+    }
+
+    [Fact]
+    public async Task Concurrent_No_show_workers_can_claim_an_appointment_only_once()
+    {
+        var cutoff = DateTime.SpecifyKind(Now.AddHours(-1), DateTimeKind.Utc);
+        var appointment = NoShowAppointment(cutoff, AppointmentStatus.Confirmed);
+        await mongo.Context.Appointments.InsertOneAsync(appointment, cancellationToken: Ct);
+        var firstRepository = new AppointmentRepository(mongo.Context);
+        var secondRepository = new AppointmentRepository(mongo.Context);
+
+        var results = await Task.WhenAll(
+            firstRepository.MarkOverdueNoShowsAsync(cutoff, Now),
+            secondRepository.MarkOverdueNoShowsAsync(cutoff, Now));
+
+        Assert.Equal(1, results.Sum(result => result.Count));
+        var stored = await mongo.Context.Appointments.Find(a => a.Id == appointment.Id).SingleAsync(Ct);
+        Assert.Equal(AppointmentStatus.NoShow, stored.Status);
+        Assert.False(stored.IsActive);
+        Assert.Equal(Now, stored.UpdatedAt);
+    }
+
 }

@@ -49,6 +49,21 @@
                 <a class="primary-action" asp-controller="Appointment" asp-action="Book">Book appointment <span>→</span></a>
                 <a class="secondary-action mt-2" asp-controller="Appointment" asp-action="Mine">My appointments <span>→</span></a>
             </section>
+            <section class="glass-panel action-panel">
+                <div class="action-icon health-icon">◷</div>
+                <span class="panel-kicker">TODAY'S VISIT</span>
+                <h2>Queue token</h2>
+                @if (Model.TodayQueue is null)
+                {
+                    <p>No queue token has been issued for you today. Reception will check you in when your appointment is eligible.</p>
+                }
+                else
+                {
+                    <p><strong>Token #@Model.TodayQueue.Token.TokenNumber</strong> with @Model.TodayQueue.Token.DoctorName.</p>
+                    <p>@(Model.TodayQueue.Position == 0 ? "You are next." : $"{Model.TodayQueue.Position} people ahead.") Estimated wait: @Model.TodayQueue.EstimatedWaitMinutes min.</p>
+                }
+                <a class="primary-action" asp-controller="Queue" asp-action="Mine">View live queue <span>→</span></a>
+            </section>
             <section class="glass-panel action-panel notification-action">
                 <div class="action-icon notification-icon">♧</div>
                 <span class="panel-kicker">STAY INFORMED</span>

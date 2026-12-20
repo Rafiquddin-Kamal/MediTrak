@@ -443,5 +443,191 @@ public class AppointmentServiceTests
     public async Task Only_doctors_have_a_schedule(Role role) =>
         Assert.Equal(AppointmentOutcome.AccessDenied, (await _service.GetDoctorScheduleAsync(Sample.ActorWith(role))).Outcome);
 
+    // ------------------------------------------------------------------ F3 – cancellation and rescheduling policy
+
+    private static Appointment ChangeableAppointment(DateTime? start = null) => new()
+    {
+        Id = "64b0000000000000000000d1", SlotId = SlotId, PatientId = Sample.PatientId, PatientName = "Pat One",
+        DoctorId = Sample.DoctorId, DoctorName = "Dr. One", HospitalId = HospitalId, HospitalName = "Demo Hospital",
+        StartUtc = start ?? Sample.Now.AddHours(4), EndUtc = (start ?? Sample.Now.AddHours(4)).AddMinutes(30),
+        ClinicDate = "2026-03-10", Status = AppointmentStatus.Booked, IsActive = true
+    };
+
+    [Fact]
+    public async Task Patient_can_cancel_more_than_two_hours_before_start_and_slot_is_released()
+    {
+        var appointment = ChangeableAppointment(Sample.Now.AddHours(30));
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+
+        var result = await _service.CancelAsync(Sample.Patient, appointment.Id!);
+
+        Assert.True(result.Succeeded, result.Message);
+        await _appointments.Received(1).CancelAndReleaseSlotAsync(appointment,
+            "Cancelled by the patient.", SlotRelease.Open, Sample.Now, true, false);
+        await _patients.DidNotReceive().RegisterBookingStrikeAsync(Arg.Any<string>(), Arg.Any<DateTime>());
+    }
+
+    [Fact]
+    public async Task Cancellation_at_exactly_two_hours_is_refused()
+    {
+        var appointment = ChangeableAppointment(Sample.Now.AddHours(2));
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+
+        var result = await _service.CancelAsync(Sample.Patient, appointment.Id!);
+
+        Assert.Equal(AppointmentOutcome.TooLateToChange, result.Outcome);
+        await _appointments.DidNotReceiveWithAnyArgs().CancelAndReleaseSlotAsync(default!, default!, default, default);
+    }
+
+    [Fact]
+    public async Task Cancellation_inside_24_hours_but_outside_two_hours_records_a_strike()
+    {
+        var appointment = ChangeableAppointment(Sample.Now.AddHours(12));
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+        _appointments.CancelAndReleaseSlotAsync(Arg.Any<Appointment>(), Arg.Any<string>(), SlotRelease.Open, Sample.Now, true, true)
+            .Returns(CancelWriteResult.Cancelled);
+
+        var result = await _service.CancelAsync(Sample.Patient, appointment.Id!);
+
+        Assert.True(result.Succeeded);
+        await _appointments.Received(1).CancelAndReleaseSlotAsync(appointment,
+            "Cancelled by the patient.", SlotRelease.Open, Sample.Now, true, true);
+        await _patients.DidNotReceive().RegisterBookingStrikeAsync(Arg.Any<string>(), Arg.Any<DateTime>());
+    }
+
+    [Fact]
+    public async Task Cancellation_at_exactly_24_hours_is_not_late()
+    {
+        var appointment = ChangeableAppointment(Sample.Now.AddHours(24));
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+        _appointments.CancelAndReleaseSlotAsync(Arg.Any<Appointment>(), Arg.Any<string>(), SlotRelease.Open, Sample.Now, true, false)
+            .Returns(CancelWriteResult.Cancelled);
+
+        Assert.True((await _service.CancelAsync(Sample.Patient, appointment.Id!)).Succeeded);
+        await _patients.DidNotReceive().RegisterBookingStrikeAsync(Arg.Any<string>(), Arg.Any<DateTime>());
+    }
+
+    [Fact]
+    public async Task Rescheduling_updates_the_existing_appointment_and_increments_count()
+    {
+        const string replacementId = "64b0000000000000000000c9";
+        var appointment = ChangeableAppointment();
+        var replacement = new Slot { Id = replacementId, DoctorId = Sample.DoctorId, HospitalId = HospitalId,
+            StartUtc = Sample.Now.AddHours(6), EndUtc = Sample.Now.AddHours(6).AddMinutes(30), Status = SlotStatus.Open };
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+        _slots.GetByIdAsync(replacementId).Returns(replacement);
+        _appointments.RescheduleAsync(Arg.Any<Appointment>(), replacement, Sample.Now).Returns(RescheduleWriteResult.Rescheduled);
+
+        var result = await _service.RescheduleAsync(Sample.Patient, appointment.Id!, replacementId);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal(replacementId, appointment.SlotId);
+        Assert.Equal(replacement.StartUtc, appointment.StartUtc);
+        Assert.Equal(1, appointment.RescheduleCount);
+        await _appointments.Received(1).RescheduleAsync(Arg.Is<Appointment>(a => a.Id == appointment.Id && a.ClinicDate == "2026-03-10"), replacement, Sample.Now);
+        await _notifications.Received(1).SendAsync(Sample.PatientId, NotificationCategory.Appointment,
+            "Appointment rescheduled", Arg.Any<string>(), "/Appointment/Mine");
+        await _notifications.Received(1).SendAsync(Sample.DoctorId, NotificationCategory.Appointment,
+            "Appointment rescheduled", Arg.Any<string>(), "/Appointment/Schedule");
+    }
+
+    [Fact]
+    public async Task Rescheduling_at_exactly_two_hours_is_refused()
+    {
+        var appointment = ChangeableAppointment(Sample.Now.AddHours(2));
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+
+        var result = await _service.RescheduleAsync(Sample.Patient, appointment.Id!, "64b0000000000000000000c9");
+
+        Assert.Equal(AppointmentOutcome.TooLateToChange, result.Outcome);
+        await _appointments.DidNotReceiveWithAnyArgs().RescheduleAsync(default!, default!, default);
+    }
+
+    [Fact]
+    public async Task Cancellation_notifies_patient_and_doctor_independently()
+    {
+        var appointment = ChangeableAppointment();
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+        _notifications.SendAsync(Arg.Any<string>(), Arg.Any<NotificationCategory>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>())
+            .Returns(Task.FromResult<Notification?>(null));
+
+        Assert.True((await _service.CancelAsync(Sample.Patient, appointment.Id!)).Succeeded);
+        await _notifications.Received(1).SendAsync(Sample.PatientId, NotificationCategory.Appointment,
+            AppointmentNotices.CancelledTitle, Arg.Any<string>(), "/Appointment/Book");
+        await _notifications.Received(1).SendAsync(Sample.DoctorId, NotificationCategory.Appointment,
+            "Appointment cancelled", Arg.Any<string>(), "/Appointment/Schedule");
+    }
+
+    [Fact]
+    public async Task Third_reschedule_is_refused_without_repository_write()
+    {
+        var appointment = ChangeableAppointment();
+        appointment.RescheduleCount = 2;
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+
+        var result = await _service.RescheduleAsync(Sample.Patient, appointment.Id!, SlotId);
+
+        Assert.Equal(AppointmentOutcome.RescheduleLimitReached, result.Outcome);
+        await _appointments.DidNotReceiveWithAnyArgs().RescheduleAsync(default!, default!, default);
+    }
+
+    [Fact]
+    public async Task Another_patient_cannot_cancel_an_appointment()
+    {
+        var appointment = ChangeableAppointment();
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+        var other = new RecordActor(Sample.OtherPatientId, "Other", Role.Patient);
+
+        Assert.Equal(AppointmentOutcome.AccessDenied, (await _service.CancelAsync(other, appointment.Id!)).Outcome);
+        await _appointments.DidNotReceiveWithAnyArgs().CancelAndReleaseSlotAsync(default!, default!, default, default);
+    }
+
+    [Theory]
+    [InlineData(AppointmentStatus.CheckedIn)]
+    [InlineData(AppointmentStatus.InConsultation)]
+    [InlineData(AppointmentStatus.Completed)]
+    [InlineData(AppointmentStatus.NoShow)]
+    [InlineData(AppointmentStatus.Cancelled)]
+    public async Task Only_booked_or_confirmed_appointments_can_be_cancelled(AppointmentStatus status)
+    {
+        var appointment = ChangeableAppointment();
+        appointment.Status = status;
+        appointment.IsActive = Appointment.IsActiveStatus(status);
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+
+        Assert.Equal(AppointmentOutcome.Invalid, (await _service.CancelAsync(Sample.Patient, appointment.Id!)).Outcome);
+        await _appointments.DidNotReceiveWithAnyArgs().CancelAndReleaseSlotAsync(default!, default!, default, default);
+    }
+
+    [Fact]
+    public async Task Receptionist_can_cancel_for_the_selected_patient()
+    {
+        var appointment = ChangeableAppointment(Sample.Now.AddHours(30));
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+
+        var result = await _service.CancelAsync(Receptionist, appointment.Id!);
+
+        Assert.True(result.Succeeded, result.Message);
+        await _appointments.Received(1).CancelAndReleaseSlotAsync(appointment,
+            $"Cancelled by receptionist {Receptionist.Name}.", SlotRelease.Open, Sample.Now, true, false);
+    }
+
+    [Fact]
+    public async Task A_booking_block_prevents_rescheduling()
+    {
+        const string replacementId = "64b0000000000000000000ca";
+        var appointment = ChangeableAppointment();
+        var replacement = new Slot { Id = replacementId, DoctorId = Sample.DoctorId, HospitalId = HospitalId,
+            StartUtc = Sample.Now.AddHours(6), EndUtc = Sample.Now.AddHours(6).AddMinutes(30), Status = SlotStatus.Open };
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+        _slots.GetByIdAsync(replacementId).Returns(replacement);
+        _patients.GetByUserIdAsync(Sample.PatientId).Returns(new PatientProfile { Id = Sample.PatientId, BlockedUntil = Sample.Now.AddDays(1) });
+
+        var result = await _service.RescheduleAsync(Sample.Patient, appointment.Id!, replacementId);
+
+        Assert.Equal(AppointmentOutcome.PatientBlocked, result.Outcome);
+        await _appointments.DidNotReceiveWithAnyArgs().RescheduleAsync(default!, default!, default);
+    }
+
     private static bool ObjectIdIsValid(string? id) => MongoDB.Bson.ObjectId.TryParse(id, out _);
 }

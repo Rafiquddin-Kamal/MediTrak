@@ -66,6 +66,25 @@ public class ScheduleChangeServiceTests
     }
 
     [Fact]
+    public async Task Removing_a_day_does_not_cancel_patients_who_have_checked_in_or_started_consultation()
+    {
+        var checkedIn = Booking("64b0000000000000000000d1", Sample.PatientId, March12StartUtc.AddHours(15));
+        checkedIn.Status = AppointmentStatus.CheckedIn;
+        var consulting = Booking("64b0000000000000000000d2", Sample.OtherPatientId, March12StartUtc.AddHours(16));
+        consulting.Status = AppointmentStatus.InConsultation;
+        var booked = Booking("64b0000000000000000000d3", Sample.UnknownId, March12StartUtc.AddHours(17));
+        _appointments.GetActiveForDoctorAsync(Sample.DoctorId, March12StartUtc.AddTicks(-1), March12EndUtc)
+            .Returns([checkedIn, consulting, booked]);
+
+        var result = await _service.RemoveDayAsync(Sample.Doctor, March12);
+
+        Assert.Equal(1, result.CancelledCount);
+        await _appointments.DidNotReceive().CancelAndReleaseSlotAsync(checkedIn, Arg.Any<string>(), Arg.Any<SlotRelease>(), Arg.Any<DateTime>());
+        await _appointments.DidNotReceive().CancelAndReleaseSlotAsync(consulting, Arg.Any<string>(), Arg.Any<SlotRelease>(), Arg.Any<DateTime>());
+        await _appointments.Received(1).CancelAndReleaseSlotAsync(booked, Arg.Any<string>(), SlotRelease.Block, Sample.Now);
+    }
+
+    [Fact]
     public async Task Free_slots_are_closed_before_bookings_are_read_so_nobody_can_book_in_between()
     {
         await _service.RemoveDayAsync(Sample.Doctor, March12);

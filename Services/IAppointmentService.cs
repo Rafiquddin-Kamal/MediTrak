@@ -20,7 +20,9 @@ public enum AppointmentOutcome
     /// <summary>The patient already has an active booking, with any doctor, at an overlapping time.</summary>
     OverlappingBooking,
     /// <summary>The database cannot run the booking transaction (standalone MongoDB, not a replica set).</summary>
-    DatabaseUnavailable
+    DatabaseUnavailable,
+    TooLateToChange,
+    RescheduleLimitReached
 }
 
 /// <summary>Result of an appointment operation: expected failures are returned, not thrown (same shape as RecordResult).</summary>
@@ -72,6 +74,11 @@ public interface IAppointmentService
     Task<AppointmentResult<DoctorSlots>> GetSlotsAsync(RecordActor actor, string doctorId, string? patientId);
 
     Task<AppointmentResult<Appointment>> BookAsync(RecordActor actor, string slotId, string? patientId);
+
+    /// <summary>Returns an appointment only when the patient owns it or the actor is a receptionist.</summary>
+    Task<AppointmentResult<Appointment>> GetAppointmentForChangeAsync(RecordActor actor, string appointmentId);
+    Task<AppointmentResult<Appointment>> CancelAsync(RecordActor actor, string appointmentId);
+    Task<AppointmentResult<Appointment>> RescheduleAsync(RecordActor actor, string appointmentId, string replacementSlotId);
 
     /// <summary>All appointments of the patient (Patient: their own; Receptionist: the chosen patient).</summary>
     Task<AppointmentResult<IReadOnlyList<Appointment>>> GetPatientAppointmentsAsync(RecordActor actor, string? patientId);

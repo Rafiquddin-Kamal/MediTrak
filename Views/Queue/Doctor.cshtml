@@ -1,0 +1,73 @@
+@model DoctorQueueViewModel
+@{
+    ViewData["Title"] = "Today's queue";
+}
+<section class="page-heading">
+    <div>
+        <span class="eyebrow">DOCTOR WORKSPACE</span>
+        <h1>Today's queue</h1>
+        <p class="text-muted">@Model.DateLabel · Emergency patients are called first; ties follow check-in time.</p>
+    </div>
+    <form asp-action="CallNext" method="post">
+        @Html.AntiForgeryToken()
+        <button class="btn btn-primary" type="submit" disabled="@(Model.WaitingCount == 0)">Call next patient</button>
+    </form>
+</section>
+<partial name="_StatusMessage" />
+@if (TempData["QueueError"] is string error)
+{
+    <div class="alert alert-warning" role="alert">@error</div>
+}
+<div class="row g-3 mb-4">
+    <div class="col-md-4"><div class="dashboard-card"><span class="text-muted">Waiting</span><div class="display-6 fw-semibold">@Model.WaitingCount</div></div></div>
+    <div class="col-md-4"><div class="dashboard-card"><span class="text-muted">Called / in progress</span><div class="display-6 fw-semibold">@Model.CalledCount</div></div></div>
+</div>
+<div class="dashboard-card">
+    <div class="section-heading"><div><h2>Queue</h2><p>Emergency tokens appear before regular tokens.</p></div><span class="count-pill">@Model.Entries.Count token(s)</span></div>
+    @if (Model.Entries.Count == 0)
+    {
+        <div class="empty-state"><div class="empty-state-icon">◷</div><h3>No one has checked in</h3><p>Patients appear here after reception checks them in.</p></div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle availability-table">
+                <thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Status</th><th>Checked in</th><th class="text-end">Action</th></tr></thead>
+                <tbody>
+                @foreach (var entry in Model.Entries)
+                {
+                    <tr>
+                        <td><strong>#@entry.Token.TokenNumber</strong></td>
+                        <td>@entry.Token.PatientName</td>
+                        <td>
+                            @if (entry.Token.IsEmergency) { <span class="badge text-bg-danger">Emergency</span> }
+                            else { <span class="text-muted">Regular</span> }
+                        </td>
+                        <td><span class="status-pill">@entry.Token.Status</span></td>
+                        <td>@entry.CheckedInLabel</td>
+                        <td class="text-end">
+                            @if (entry.Token.Status == QueueTokenStatus.Waiting)
+                            {
+                                <form asp-action="Emergency" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="tokenId" value="@entry.Token.Id" />
+                                    <input type="hidden" name="isEmergency" value="@(!entry.Token.IsEmergency)" />
+                                    <button class="btn btn-sm btn-outline-warning" type="submit">@(entry.Token.IsEmergency ? "Remove priority" : "Mark emergency")</button>
+                                </form>
+                            }
+                            @if (entry.Token.Status == QueueTokenStatus.Called)
+                            {
+                                <form asp-action="Complete" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="tokenId" value="@entry.Token.Id" />
+                                    <button class="btn btn-sm btn-outline-success" type="submit">Complete visit</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

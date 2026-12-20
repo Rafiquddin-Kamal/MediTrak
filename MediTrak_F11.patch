@@ -1,0 +1,461 @@
+diff --git a/BackgroundServices/NoShowWorker.cs b/BackgroundServices/NoShowWorker.cs
+new file mode 100644
+--- /dev/null
++++ b/BackgroundServices/NoShowWorker.cs
+@@ -0,0 +1,29 @@
++using MediTrack.Web.Services;
++
++namespace MediTrack.Web.BackgroundServices;
++
++/// <summary>Runs the F11 no-show sweep every minute. A scoped service is created for each pass.</summary>
++public sealed class NoShowWorker : BackgroundService
++{
++    private readonly IServiceScopeFactory _scopeFactory;
++    private readonly ILogger<NoShowWorker> _logger;
++    public NoShowWorker(IServiceScopeFactory scopeFactory, ILogger<NoShowWorker> logger)
++    { _scopeFactory = scopeFactory; _logger = logger; }
++
++    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
++    {
++        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
++        do
++        {
++            try
++            {
++                using var scope = _scopeFactory.CreateScope();
++                var service = scope.ServiceProvider.GetRequiredService<IVisitStatusService>();
++                var count = await service.ProcessNoShowsAsync(stoppingToken);
++                if (count > 0) _logger.LogInformation("Marked {Count} appointments as no-show.", count);
++            }
++            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
++            catch (Exception ex) { _logger.LogError(ex, "F11 no-show sweep failed; it will retry on the next interval."); }
++        } while (await timer.WaitForNextTickAsync(stoppingToken));
++    }
++}
+diff --git a/Controllers/AppointmentController.cs b/Controllers/AppointmentController.cs
+--- a/Controllers/AppointmentController.cs
++++ b/Controllers/AppointmentController.cs
+@@ -19,12 +19,14 @@
+     private readonly IAppointmentService _appointments;
+     private readonly ClinicTime _clinicTime;
+     private readonly TimeProvider _time;
+-
+-    public AppointmentController(IAppointmentService appointments, ClinicTime clinicTime, TimeProvider time)
++    private readonly IVisitStatusService _visitStatus;
++
++    public AppointmentController(IAppointmentService appointments, ClinicTime clinicTime, TimeProvider time, IVisitStatusService visitStatus)
+     {
+         _appointments = appointments;
+         _clinicTime = clinicTime;
+         _time = time;
++        _visitStatus = visitStatus;
+     }
+ 
+     private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
+@@ -166,6 +168,16 @@
+             Upcoming = result.Value!.Where(a => a.IsActive && a.EndUtc > now).OrderBy(a => a.StartUtc).Select(ToItem).ToList(),
+             Past = result.Value!.Where(a => !a.IsActive || a.EndUtc <= now).OrderByDescending(a => a.StartUtc).Select(ToItem).ToList()
+         });
++    }
++
++    [HttpPost]
++    [Authorize(Roles = "Patient")]
++    [ValidateAntiForgeryToken]
++    public async Task<IActionResult> Confirm(string appointmentId)
++    {
++        var result = await _visitStatus.ConfirmAsync(User.ToRecordActor(), appointmentId);
++        TempData[result.Succeeded ? "StatusMessage" : "BookingError"] = result.Message;
++        return RedirectToAction(nameof(Mine));
+     }
+ 
+     // GET /Appointment/Schedule – the signed-in doctor's appointments, today onwards.
+@@ -212,7 +224,8 @@
+         StatusLabel(a.Status),
+         a.IsActive ? "status-active" : "status-inactive",
+         a.BookedByRole == Role.Receptionist ? "Reception" : "Online",
+-        a.CancellationReason);
++        a.CancellationReason,
++        User.IsInRole("Patient") && a.Status == AppointmentStatus.Booked && a.StartUtc > UtcNow);
+ 
+     private static string StatusLabel(AppointmentStatus status) => status switch
+     {
+diff --git a/Models/ViewModels/AppointmentViewModels.cs b/Models/ViewModels/AppointmentViewModels.cs
+--- a/Models/ViewModels/AppointmentViewModels.cs
++++ b/Models/ViewModels/AppointmentViewModels.cs
+@@ -102,7 +102,8 @@
+     string Status,
+     string StatusCss,
+     string BookedBy,
+-    string? Note = null);
++    string? Note = null,
++    bool CanConfirm = false);
+ 
+ /// <summary>Unread "Appointment cancelled" notifications shown at the top of every page for a patient.</summary>
+ public sealed class CancellationNoticesViewModel
+diff --git a/PATCH_NOTES_F11.txt b/PATCH_NOTES_F11.txt
+new file mode 100644
+--- /dev/null
++++ b/PATCH_NOTES_F11.txt
+@@ -0,0 +1,28 @@
++MediTrak — F11 Visit Status Tracking (implementation batch)
++
++Included:
++- Patient-only confirmation of their own future Booked appointment (Booked -> Confirmed).
++- Conditional status update in AppointmentRepository to prevent stale/concurrent transitions.
++- Automatic No-show processing after the exact 15-minute grace boundary.
++- Only active Booked/Confirmed appointments are eligible; CheckedIn and InConsultation are never marked NoShow.
++- No-show updates set Status and IsActive together, releasing the active-booking uniqueness constraint.
++- NoShowWorker runs once per minute using a scoped service and logs failures for retry on the next pass.
++- In-app notifications to patient and doctor when a no-show is recorded.
++- Confirm visit action on the patient's upcoming appointment list.
++- Six focused VisitStatusService tests and controller test constructor update.
++- README roadmap updated.
++
++Important:
++- This is the F11 core batch, not a claim that every future transition has been centralized. F10 currently performs its checked-in / in-consultation / completed transitions in QueueRepository; F3 will own patient cancellation and rescheduling. Those integrations should be consolidated when F3 is implemented.
++- The current environment does not have the .NET SDK, so dotnet build and xUnit could not be run here. Run the verification commands below on the Windows development machine before treating F11 as complete.
++
++Verify:
++  dotnet build
++  dotnet run --project tests/MediTrak.Tests
++
++Browser checks:
++1. Log in as a patient and confirm a future Booked appointment. It should become Confirmed.
++2. Try to confirm another patient's appointment (must be denied).
++3. Try to confirm an already Confirmed appointment (must be rejected).
++4. Create a test appointment that remains Booked, let its scheduled start pass by 15 minutes, and wait for the worker's next minute pass. It should become No-show.
++5. Check that a CheckedIn appointment is never changed to No-show.
+diff --git a/Program.cs b/Program.cs
+--- a/Program.cs
++++ b/Program.cs
+@@ -1,4 +1,5 @@
+ using MediTrack.Web.Data;
++using MediTrack.Web.BackgroundServices;
+ using MediTrack.Web.Infrastructure;
+ using MediTrack.Web.Models;
+ using MediTrack.Web.Repositories;
+@@ -42,6 +43,8 @@
+ builder.Services.AddScoped<IAppointmentService, AppointmentService>();
+ builder.Services.AddScoped<IScheduleChangeService, ScheduleChangeService>();
+ builder.Services.AddScoped<IQueueService, QueueService>();
++builder.Services.AddScoped<IVisitStatusService, VisitStatusService>();
++builder.Services.AddHostedService<NoShowWorker>();
+ 
+ // F8 – Patient Health Record & Medical History
+ builder.Services.AddSingleton(TimeProvider.System);   // injectable clock, so the 24-hour rule can be unit-tested
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -74,7 +74,7 @@
+ | F8 | Patient Health Record & Medical History | Per-visit notes, vitals and ICD-10 diagnosis; allergies, conditions and surgeries as a timeline; only the treating doctor can edit, only within 24 h. Allergy data feeds F18. | 1 | **Done** |
+ | F9 | Lab Test Ordering & Result Review | Ordered → Sample Collected → Result Uploaded → Reviewed; PDF/image upload with type and size validation; outside reports uploaded by patients go to doctor review; access checked by F12. | 3 | Not started |
+ | F10 | Queue & Token Management | Token at check-in; live queue position and estimated wait; emergency priority. | 1 | **Implemented; pending local verification** |
+-| F11 | Visit Status Tracking | Booked → Confirmed → Checked-in → In Consultation → Completed / Cancelled / No-show; invalid transitions rejected; automatic no-show after a grace period. | 2 | Not started |
++| F11 | Visit Status Tracking | Booked → Confirmed → Checked-in → In Consultation → Completed / Cancelled / No-show; patient confirmation; automatic no-show 15 minutes after start for appointments not checked in. | 2 | **Core implemented; remaining transitions pending** |
+ | F12 | Record Access Consent & Audit Log | Patient grants or revokes a doctor's access; every record view is checked and logged; the patient sees the log. | 2 | Not started |
+ | F13 | Patient Feedback & Ratings | Only after a Completed visit; one review per visit; admin moderation; doctor's average rating recalculated. | 4 | Not started |
+ | F14 | Appointment Confirmation & Reminders | A 24 h reminder asks the patient to confirm; unconfirmed 2 h before the start → auto-cancel and slot to waitlist (F5); reminders cancelled when the appointment changes; in-app inbox. | 3 | Not started |
+@@ -417,7 +417,7 @@
+ |---|---|---|
+ | 0 | Foundation (below) | Shared by the other features |
+ | Sprint 1 | F1 → F2 → F10; F15 → F17 (F1, F2 and F8 are done; **F10 is next**, see its plan at the end) | Booking needs slots; tokens need appointments; prescriptions need medicines |
+-| Sprint 2 | F11 → F3 → F4; F12; F18 → F16 | F3 needs F11's no-show status |
++| Sprint 2 | F11 (remaining transitions) → F3 → F4; F12; F18 → F16 | F3 needs F11's no-show status |
+ | Sprint 3 | F6 → F5 → F14; F9; F19 | F14 releases slots to F5; F9 needs F12; F19 needs F17 |
+ | Sprint 4 | F7; F13; F20 | They use data from the earlier features |
+ 
+@@ -460,7 +460,7 @@
+ | F3 | Changes are refused within 2 h of the start, so what counts as a "late cancellation"? |
+ | F3, F14 | Does an automatic cancellation for not confirming count towards the booking block? |
+ | F14 | What happens to appointments booked less than 24 h or less than 2 h ahead? |
+-| F11 | How long is the no-show grace period? Which roles may make each transition? |
++| F11 | Which roles may make each remaining transition (cancellation and doctor-side status changes)? |
+ | F12 | Does a doctor need consent before the first visit? Is there an emergency override? |
+ | F9 | Who collects samples and uploads results (there is no lab role)? Which file size limit? |
+ | F10 | How is the estimated wait calculated? Who may mark an emergency? |
+diff --git a/Repositories/AppointmentRepository.cs b/Repositories/AppointmentRepository.cs
+--- a/Repositories/AppointmentRepository.cs
++++ b/Repositories/AppointmentRepository.cs
+@@ -26,6 +26,45 @@
+ 
+     public async Task<Appointment?> GetByIdAsync(string id) =>
+         await _appointments.Find(a => a.Id == id).FirstOrDefaultAsync().ConfigureAwait(false);
++
++    public async Task<bool> TryTransitionStatusAsync(string appointmentId, AppointmentStatus expectedStatus,
++        AppointmentStatus newStatus, bool isActive, DateTime nowUtc)
++    {
++        var update = Builders<Appointment>.Update.Set(a => a.Status, newStatus)
++            .Set(a => a.IsActive, isActive).Set(a => a.UpdatedAt, nowUtc);
++        var result = await _appointments.UpdateOneAsync(
++            a => a.Id == appointmentId && a.IsActive && a.Status == expectedStatus, update).ConfigureAwait(false);
++        return result.ModifiedCount == 1;
++    }
++
++    public async Task<List<Appointment>> MarkOverdueNoShowsAsync(DateTime cutoffUtc, DateTime nowUtc)
++    {
++        // Only appointments that were never checked in can become NoShow. The conditional update
++        // makes concurrent workers safe and releases the active-booking uniqueness constraints.
++        var filter = Builders<Appointment>.Filter.Eq(a => a.IsActive, true) &
++            Builders<Appointment>.Filter.Lte(a => a.StartUtc, cutoffUtc) &
++            Builders<Appointment>.Filter.In(a => a.Status, new[] { AppointmentStatus.Booked, AppointmentStatus.Confirmed });
++        var candidates = await _appointments.Find(filter).ToListAsync().ConfigureAwait(false);
++        var changed = new List<Appointment>();
++        foreach (var appointment in candidates)
++        {
++            var update = Builders<Appointment>.Update.Set(a => a.Status, AppointmentStatus.NoShow)
++                .Set(a => a.IsActive, false).Set(a => a.UpdatedAt, nowUtc);
++            var result = await _appointments.UpdateOneAsync(
++                a => a.Id == appointment.Id && a.IsActive &&
++                     (a.Status == AppointmentStatus.Booked || a.Status == AppointmentStatus.Confirmed) && a.StartUtc <= cutoffUtc,
++                update).ConfigureAwait(false);
++            if (result.ModifiedCount == 1)
++            {
++                appointment.Status = AppointmentStatus.NoShow;
++                appointment.IsActive = false;
++                appointment.UpdatedAt = nowUtc;
++                changed.Add(appointment);
++            }
++        }
++        return changed;
++    }
++
+ 
+     public Task<List<Appointment>> GetForPatientAsync(string patientId) =>
+         _appointments.Find(a => a.PatientId == patientId).SortBy(a => a.StartUtc).ToListAsync();
+diff --git a/Repositories/IAppointmentRepository.cs b/Repositories/IAppointmentRepository.cs
+--- a/Repositories/IAppointmentRepository.cs
++++ b/Repositories/IAppointmentRepository.cs
+@@ -35,6 +35,12 @@
+ {
+     Task<Appointment?> GetByIdAsync(string id);
+ 
++    /// <summary>Conditionally changes one appointment status; expectedStatus prevents stale or illegal transitions.</summary>
++    Task<bool> TryTransitionStatusAsync(string appointmentId, AppointmentStatus expectedStatus, AppointmentStatus newStatus, bool isActive, DateTime nowUtc);
++
++    /// <summary>Marks eligible Booked/Confirmed appointments as NoShow after the configured grace period.</summary>
++    Task<List<Appointment>> MarkOverdueNoShowsAsync(DateTime cutoffUtc, DateTime nowUtc);
++
+     /// <summary>All of the patient's appointments, earliest first.</summary>
+     Task<List<Appointment>> GetForPatientAsync(string patientId);
+ 
+diff --git a/Services/IVisitStatusService.cs b/Services/IVisitStatusService.cs
+new file mode 100644
+--- /dev/null
++++ b/Services/IVisitStatusService.cs
+@@ -0,0 +1,12 @@
++using MediTrack.Web.Models;
++
++namespace MediTrack.Web.Services;
++
++public enum VisitStatusOutcome { Success, NotFound, AccessDenied, InvalidTransition }
++public sealed record VisitStatusResult(VisitStatusOutcome Outcome, string Message) { public bool Succeeded => Outcome == VisitStatusOutcome.Success; }
++
++public interface IVisitStatusService
++{
++    Task<VisitStatusResult> ConfirmAsync(RecordActor actor, string appointmentId);
++    Task<int> ProcessNoShowsAsync(CancellationToken cancellationToken = default);
++}
+diff --git a/Services/VisitStatusService.cs b/Services/VisitStatusService.cs
+new file mode 100644
+--- /dev/null
++++ b/Services/VisitStatusService.cs
+@@ -0,0 +1,61 @@
++using MediTrack.Web.Models;
++using MediTrack.Web.Infrastructure;
++using MediTrack.Web.Repositories;
++
++namespace MediTrack.Web.Services;
++
++/// <summary>F11 status lifecycle operations. All writes use conditional repository updates to reject stale transitions.</summary>
++public sealed class VisitStatusService : IVisitStatusService
++{
++    public static readonly TimeSpan NoShowGracePeriod = TimeSpan.FromMinutes(15);
++    private readonly IAppointmentRepository _appointments;
++    private readonly INotificationService _notifications;
++    private readonly TimeProvider _clock;
++    private readonly ClinicTime _clinicTime;
++    private readonly ILogger<VisitStatusService> _logger;
++
++    public VisitStatusService(IAppointmentRepository appointments, INotificationService notifications,
++        TimeProvider clock, ClinicTime clinicTime, ILogger<VisitStatusService> logger)
++    { _appointments = appointments; _notifications = notifications; _clock = clock; _clinicTime = clinicTime; _logger = logger; }
++
++    public async Task<VisitStatusResult> ConfirmAsync(RecordActor actor, string appointmentId)
++    {
++        if (actor.Role != Role.Patient) return new(VisitStatusOutcome.AccessDenied, "Only the patient can confirm this appointment.");
++        var appointment = await _appointments.GetByIdAsync(appointmentId);
++        if (appointment is null) return new(VisitStatusOutcome.NotFound, "Appointment not found.");
++        if (appointment.PatientId != actor.Id) return new(VisitStatusOutcome.AccessDenied, "You can only confirm your own appointments.");
++        if (appointment.Status != AppointmentStatus.Booked || !appointment.IsActive)
++            return new(VisitStatusOutcome.InvalidTransition, $"An appointment in {appointment.Status} status cannot be confirmed.");
++        var now = _clock.GetUtcNow().UtcDateTime;
++        if (appointment.StartUtc <= now) return new(VisitStatusOutcome.InvalidTransition, "An appointment can only be confirmed before it starts.");
++        var changed = await _appointments.TryTransitionStatusAsync(appointmentId, AppointmentStatus.Booked, AppointmentStatus.Confirmed, true, now);
++        if (!changed) return new(VisitStatusOutcome.InvalidTransition, "The appointment status changed. Refresh and try again.");
++        try
++        {
++            await _notifications.SendAsync(appointment.DoctorId, NotificationCategory.Appointment, "Appointment confirmed",
++                $"{appointment.PatientName} confirmed the appointment scheduled for {_clinicTime.Format(appointment.StartUtc)}.", "/Appointment/Schedule");
++        }
++        catch (Exception ex) { _logger.LogWarning(ex, "Could not notify doctor about confirmation for {AppointmentId}.", appointmentId); }
++        return new(VisitStatusOutcome.Success, "Appointment confirmed.");
++    }
++
++    public async Task<int> ProcessNoShowsAsync(CancellationToken cancellationToken = default)
++    {
++        cancellationToken.ThrowIfCancellationRequested();
++        var now = _clock.GetUtcNow().UtcDateTime;
++        var noShows = await _appointments.MarkOverdueNoShowsAsync(now - NoShowGracePeriod, now);
++        foreach (var appointment in noShows)
++        {
++            cancellationToken.ThrowIfCancellationRequested();
++            try
++            {
++                await _notifications.SendAsync(appointment.PatientId, NotificationCategory.Appointment, "Appointment marked as no-show",
++                    "You were not checked in within 15 minutes after the scheduled start time. This visit has been marked as No-show.", "/Appointment/Mine");
++                await _notifications.SendAsync(appointment.DoctorId, NotificationCategory.Appointment, "Patient marked as no-show",
++                    $"{appointment.PatientName}'s appointment has been marked as No-show.", "/Appointment/Schedule");
++            }
++            catch (Exception ex) { _logger.LogWarning(ex, "No-show notification failed for appointment {AppointmentId}.", appointment.Id); }
++        }
++        return noShows.Count;
++    }
++}
+diff --git a/Views/Appointment/_AppointmentTable.cshtml b/Views/Appointment/_AppointmentTable.cshtml
+--- a/Views/Appointment/_AppointmentTable.cshtml
++++ b/Views/Appointment/_AppointmentTable.cshtml
+@@ -1,7 +1,7 @@
+ @model List<AppointmentItem>
+ <div class="table-responsive">
+     <table class="table align-middle availability-table appointment-table">
+-        <thead><tr><th>Date</th><th>Time</th><th>Doctor</th><th>Hospital</th><th>Booked</th><th>Status</th></tr></thead>
++        <thead><tr><th>Date</th><th>Time</th><th>Doctor</th><th>Hospital</th><th>Booked</th><th>Status</th><th></th></tr></thead>
+         <tbody>
+         @foreach (var item in Model)
+         {
+@@ -18,6 +18,16 @@
+                         <div class="small text-muted mt-1">@item.Note</div>
+                     }
+                 </td>
++                <td class="text-end">
++                    @if (item.CanConfirm)
++                    {
++                        <form asp-controller="Appointment" asp-action="Confirm" method="post">
++                            @Html.AntiForgeryToken()
++                            <input type="hidden" name="appointmentId" value="@item.Id" />
++                            <button type="submit" class="btn btn-sm btn-outline-primary">Confirm visit</button>
++                        </form>
++                    }
++                </td>
+             </tr>
+         }
+         </tbody>
+diff --git a/tests/MediTrak.Tests/Controllers/AppointmentControllerTests.cs b/tests/MediTrak.Tests/Controllers/AppointmentControllerTests.cs
+--- a/tests/MediTrak.Tests/Controllers/AppointmentControllerTests.cs
++++ b/tests/MediTrak.Tests/Controllers/AppointmentControllerTests.cs
+@@ -19,6 +19,7 @@
+ 
+     private readonly IAppointmentService _service = Substitute.For<IAppointmentService>();
+     private readonly FixedClock _clock = new(Sample.Now);
++    private readonly IVisitStatusService _visitStatus = Substitute.For<IVisitStatusService>();
+ 
+     public AppointmentControllerTests()
+     {
+@@ -29,7 +30,7 @@
+     private AppointmentController As(RecordActor actor)
+     {
+         var http = new DefaultHttpContext { User = Sample.Principal(actor) };
+-        return new AppointmentController(_service, new ClinicTime("Asia/Dhaka"), _clock)
++        return new AppointmentController(_service, new ClinicTime("Asia/Dhaka"), _clock, _visitStatus)
+         {
+             ControllerContext = new ControllerContext { HttpContext = http },
+             TempData = new TempDataDictionary(http, Substitute.For<ITempDataProvider>()),
+diff --git a/tests/MediTrak.Tests/Services/VisitStatusServiceTests.cs b/tests/MediTrak.Tests/Services/VisitStatusServiceTests.cs
+new file mode 100644
+--- /dev/null
++++ b/tests/MediTrak.Tests/Services/VisitStatusServiceTests.cs
+@@ -0,0 +1,84 @@
++using MediTrack.Web.Models;
++using MediTrack.Web.Repositories;
++using MediTrack.Web.Services;
++using Microsoft.Extensions.Logging.Abstractions;
++using NSubstitute;
++
++namespace MediTrack.Tests.Services;
++
++public class VisitStatusServiceTests
++{
++    private const string AppointmentId = "64b0000000000000000000d1";
++    private readonly IAppointmentRepository _appointments = Substitute.For<IAppointmentRepository>();
++    private readonly INotificationService _notifications = Substitute.For<INotificationService>();
++    private readonly FixedClock _clock = new(Sample.Now);
++    private readonly VisitStatusService _service;
++
++    public VisitStatusServiceTests() => _service = new VisitStatusService(_appointments, _notifications, _clock,
++        new MediTrack.Web.Infrastructure.ClinicTime("Asia/Dhaka"), NullLogger<VisitStatusService>.Instance);
++
++    private static Appointment Booking(AppointmentStatus status = AppointmentStatus.Booked) => new()
++    {
++        Id = AppointmentId, PatientId = Sample.PatientId, PatientName = "Pat One", DoctorId = Sample.DoctorId,
++        DoctorName = "Dr. One", StartUtc = Sample.Now.AddHours(2), EndUtc = Sample.Now.AddHours(2).AddMinutes(30),
++        Status = status, IsActive = true
++    };
++
++    [Fact]
++    public async Task Patient_can_confirm_own_future_booked_appointment()
++    {
++        var appointment = Booking();
++        _appointments.GetByIdAsync(AppointmentId).Returns(appointment);
++        _appointments.TryTransitionStatusAsync(AppointmentId, AppointmentStatus.Booked, AppointmentStatus.Confirmed, true, Sample.Now)
++            .Returns(true);
++
++        var result = await _service.ConfirmAsync(Sample.Patient, AppointmentId);
++
++        Assert.True(result.Succeeded);
++        await _appointments.Received(1).TryTransitionStatusAsync(AppointmentId, AppointmentStatus.Booked,
++            AppointmentStatus.Confirmed, true, Sample.Now);
++    }
++
++    [Fact]
++    public async Task Another_patient_cannot_confirm_the_booking()
++    {
++        _appointments.GetByIdAsync(AppointmentId).Returns(Booking());
++        var actor = new RecordActor(Sample.OtherPatientId, "Other", Role.Patient);
++
++        var result = await _service.ConfirmAsync(actor, AppointmentId);
++
++        Assert.Equal(VisitStatusOutcome.AccessDenied, result.Outcome);
++        await _appointments.DidNotReceive().TryTransitionStatusAsync(Arg.Any<string>(), Arg.Any<AppointmentStatus>(),
++            Arg.Any<AppointmentStatus>(), Arg.Any<bool>(), Arg.Any<DateTime>());
++    }
++
++    [Fact]
++    public async Task Receptionist_cannot_confirm_for_patient()
++    {
++        var actor = new RecordActor("64b000000000000000000031", "Desk", Role.Receptionist);
++        var result = await _service.ConfirmAsync(actor, AppointmentId);
++        Assert.Equal(VisitStatusOutcome.AccessDenied, result.Outcome);
++    }
++
++    [Fact]
++    public async Task Already_confirmed_appointment_cannot_be_confirmed_again()
++    {
++        _appointments.GetByIdAsync(AppointmentId).Returns(Booking(AppointmentStatus.Confirmed));
++        var result = await _service.ConfirmAsync(Sample.Patient, AppointmentId);
++        Assert.Equal(VisitStatusOutcome.InvalidTransition, result.Outcome);
++    }
++
++    [Fact]
++    public async Task Confirmation_rejects_a_concurrent_status_change()
++    {
++        _appointments.GetByIdAsync(AppointmentId).Returns(Booking());
++        _appointments.TryTransitionStatusAsync(Arg.Any<string>(), Arg.Any<AppointmentStatus>(),
++            Arg.Any<AppointmentStatus>(), Arg.Any<bool>(), Arg.Any<DateTime>()).Returns(false);
++        var result = await _service.ConfirmAsync(Sample.Patient, AppointmentId);
++        Assert.Equal(VisitStatusOutcome.InvalidTransition, result.Outcome);
++    }
++
++    [Fact]
++    public void No_show_grace_period_is_fifteen_minutes() =>
++        Assert.Equal(TimeSpan.FromMinutes(15), VisitStatusService.NoShowGracePeriod);
++}

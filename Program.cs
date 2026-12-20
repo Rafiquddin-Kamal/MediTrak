@@ -1,4 +1,5 @@
 using MediTrack.Web.Data;
+using MediTrack.Web.BackgroundServices;
 using MediTrack.Web.Infrastructure;
 using MediTrack.Web.Models;
 using MediTrack.Web.Repositories;
@@ -27,6 +28,7 @@ builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IAvailabilityTemplateRepository, AvailabilityTemplateRepository>();
 builder.Services.AddScoped<ISlotRepository, SlotRepository>();
 builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
+builder.Services.AddScoped<IQueueRepository, QueueRepository>();
 
 // ---------- Business logic ----------
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -40,6 +42,9 @@ builder.Services.AddScoped<IAvailabilityManagementService, AvailabilityManagemen
 // F2 – Online Appointment Booking
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 builder.Services.AddScoped<IScheduleChangeService, ScheduleChangeService>();
+builder.Services.AddScoped<IQueueService, QueueService>();
+builder.Services.AddScoped<IVisitStatusService, VisitStatusService>();
+builder.Services.AddHostedService<NoShowWorker>();
 
 // F8 – Patient Health Record & Medical History
 builder.Services.AddSingleton(TimeProvider.System);   // injectable clock, so the 24-hour rule can be unit-tested

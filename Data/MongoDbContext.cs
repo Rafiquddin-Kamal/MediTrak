@@ -101,4 +101,10 @@ public class MongoDbContext
 
     public IMongoCollection<Appointment> Appointments =>
         Database.GetCollection<Appointment>(_settings.AppointmentsCollectionName);
+
+    public IMongoCollection<QueueToken> QueueTokens =>
+        Database.GetCollection<QueueToken>(_settings.QueueTokensCollectionName);
+
+    public IMongoCollection<QueueCounter> QueueCounters =>
+        Database.GetCollection<QueueCounter>(_settings.QueueCountersCollectionName);
 }

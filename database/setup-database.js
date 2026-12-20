@@ -106,6 +106,7 @@ const collections = {
     required: ['createdAt'],
     properties: {
       phone: optional('string'), dateOfBirth: optional('date'), blockedUntil: optional('date'),
+      bookingPolicyStrikes: optional('array', { items: date }),
       createdAt: date, updatedAt: optional('date')
     }
   },
@@ -152,6 +153,24 @@ const collections = {
     }
   },
 
+  // F10: one token per checked-in appointment; token numbers are unique per doctor and Dhaka day.
+  queueTokens: {
+    required: ['appointmentId', 'doctorId', 'doctorName', 'patientId', 'patientName', 'hospitalId',
+               'clinicDate', 'tokenNumber', 'isEmergency', 'status', 'checkedInAt', 'checkedInByUserId'],
+    properties: {
+      appointmentId: id, doctorId: id, doctorName: text, patientId: id, patientName: text, hospitalId: id,
+      clinicDate: { bsonType: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+      tokenNumber: { bsonType: 'int', minimum: 1 }, isEmergency: bool,
+      status: oneOf('Waiting', 'Called', 'InConsultation', 'Done', 'Skipped'),
+      checkedInAt: date, checkedInByUserId: id, calledAt: optional('date'), completedAt: optional('date')
+    }
+  },
+  // The string _id is "<doctorId>|<yyyy-MM-dd>"; MongoDB atomically increments seq.
+  queueCounters: {
+    required: ['seq'],
+    properties: { seq: { bsonType: ['int', 'long'], minimum: 1 } }
+  },
+
   notifications: {
     required: ['recipientUserId', 'category', 'title', 'message', 'isRead', 'createdAt'],
     properties: {
@@ -182,6 +201,16 @@ target.hospitals.createIndex({ name: 1 }, { name: 'ux_hospitals_name', unique: t
 target.departments.createIndex({ hospitalId: 1, code: 1 }, { name: 'ux_departments_hospital_code', unique: true });
 target.pharmacies.createIndex({ name: 1 }, { name: 'ux_pharmacies_name', unique: true });
 target.doctorProfiles.createIndex({ licenceNumber: 1 }, { name: 'ux_doctorProfiles_licence', unique: true });
+target.queueTokens.createIndex(
+  { doctorId: 1, clinicDate: 1, tokenNumber: 1 },
+  { name: 'ux_queue_doctor_day_token', unique: true });
+target.queueTokens.createIndex(
+  { appointmentId: 1 },
+  { name: 'ux_queue_appointment', unique: true });
+target.queueTokens.createIndex(
+  { doctorId: 1, clinicDate: 1, status: 1 },
+  { name: 'ix_queue_doctor_day_status' });
+
 target.notifications.createIndex({ recipientUserId: 1, createdAt: -1 }, { name: 'ix_notifications_recipient_createdAt' });
 target.notifications.createIndex({ recipientUserId: 1, isRead: 1, createdAt: -1 }, { name: 'ix_notifications_recipient_unread' });
 target.availabilityTemplates.createIndex(

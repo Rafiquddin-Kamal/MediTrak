@@ -25,6 +25,10 @@ public class PatientProfile
     [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
     public DateTime? BlockedUntil { get; set; }
 
+    /// <summary>UTC timestamps of no-shows and late cancellations in the rolling 30-day policy window.</summary>
+    [BsonElement("bookingPolicyStrikes")]
+    public List<DateTime> BookingPolicyStrikes { get; set; } = [];
+
     [BsonElement("address")]
     public string? Address { get; set; }
 

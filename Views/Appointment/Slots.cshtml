@@ -5,7 +5,7 @@
 <section class="page-heading">
     <div>
         <span class="eyebrow">@(Model.ForAnotherPatient ? "RECEPTION DESK" : "BOOK A VISIT")</span>
-        <h1>@Model.DoctorName</h1>
+        <h1>@(Model.RescheduleAppointmentId is null ? Model.DoctorName : $"Reschedule with {Model.DoctorName}")</h1>
         <p class="text-muted">
             @Model.Specialty · Consultation fee @Model.Fee
             @if (Model.ForAnotherPatient)
@@ -14,7 +14,7 @@
             }
         </p>
     </div>
-    <a asp-action="Book" asp-route-patientId="@Model.PatientId" class="btn btn-outline-secondary">Back to doctors</a>
+    <a asp-action="Book" asp-route-patientId="@Model.PatientId" asp-route-appointmentId="@Model.RescheduleAppointmentId" class="btn btn-outline-secondary">Back to doctors</a>
 </section>
 
 <partial name="_StatusMessage" />
@@ -25,7 +25,7 @@
 
 <div class="dashboard-card">
     <div class="section-heading">
-        <div><h2>Time slots</h2><p>Times are in clinic time (Asia/Dhaka) for the next @Model.WindowDays days. Greyed-out times are already booked. One booking per doctor per day.</p></div>
+        <div><h2>Time slots</h2><p>Times are in clinic time (Asia/Dhaka) for the next @Model.WindowDays days. Greyed-out times are already booked. One active booking per doctor per day.</p></div>
         <span class="count-pill">@Model.OpenCount open</span>
     </div>
     @if (Model.OpenCount == 0)
@@ -57,13 +57,17 @@
                             continue;
                         }
                         <form asp-action="Book" method="post" class="slot-form"
-                              data-confirm="Book @Model.DoctorName on @day.DayLabel, @slot.TimeLabel at @slot.HospitalName?">
+                              data-confirm="@(Model.RescheduleAppointmentId is null ? "Book" : "Move your appointment") @Model.DoctorName on @day.DayLabel, @slot.TimeLabel at @slot.HospitalName?">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="SlotId" value="@slot.SlotId" />
                             <input type="hidden" name="DoctorId" value="@Model.DoctorId" />
                             @if (Model.ForAnotherPatient)
                             {
                                 <input type="hidden" name="PatientId" value="@Model.PatientId" />
+                            }
+                            @if (Model.RescheduleAppointmentId is not null)
+                            {
+                                <input type="hidden" name="RescheduleAppointmentId" value="@Model.RescheduleAppointmentId" />
                             }
                             <button type="submit" class="slot-button">
                                 <strong>@slot.TimeLabel</strong>

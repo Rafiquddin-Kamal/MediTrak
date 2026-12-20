@@ -1,0 +1,36 @@
+@model PatientQueueViewModel
+@{
+    ViewData["Title"] = "Today's queue token";
+}
+<section class="page-heading">
+    <div>
+        <span class="eyebrow">YOUR VISIT</span>
+        <h1>Today's queue token</h1>
+        <p class="text-muted">Your queue position refreshes automatically every 15 seconds.</p>
+    </div>
+    <a asp-controller="Appointment" asp-action="Mine" class="btn btn-outline-secondary">My appointments</a>
+</section>
+<div class="dashboard-card" id="patientQueueStatus">
+    @if (Model.Entry is null)
+    {
+        <div class="empty-state">
+            <div class="empty-state-icon">◷</div>
+            <h3>No token for today</h3>
+            <p id="queueEmptyMessage">@Model.Message</p>
+            <p class="text-muted">Please ask reception to check you in after your appointment is eligible.</p>
+        </div>
+    }
+    else
+    {
+        <div class="section-heading"><div><h2>Token #<span id="queueTokenNumber">@Model.Entry.Token.TokenNumber</span></h2><p id="queueDoctorName">With @Model.Entry.Token.DoctorName</p></div><span class="status-pill" id="queueStatus">@Model.Entry.Token.Status</span></div>
+        <div class="row g-3">
+            <div class="col-md-4"><div class="dashboard-card"><span class="text-muted">People ahead</span><div class="display-6 fw-semibold" id="queuePosition">@(Model.Entry.Position == 0 ? "Next" : Model.Entry.Position.ToString())</div></div></div>
+            <div class="col-md-4"><div class="dashboard-card"><span class="text-muted">Estimated wait</span><div class="display-6 fw-semibold"><span id="queueWait">@Model.Entry.EstimatedWaitMinutes</span> <small class="fs-6">min</small></div></div></div>
+            <div class="col-md-4"><div class="dashboard-card"><span class="text-muted">Priority</span><div class="fs-4 fw-semibold" id="queuePriority">@(Model.Entry.Token.IsEmergency ? "Emergency" : "Regular")</div></div></div>
+        </div>
+        <p class="text-muted mt-3 mb-0">Stay nearby. This page updates automatically while your queue is active.</p>
+    }
+</div>
+@section Scripts {
+    <script src="~/js/queue.js" asp-append-version="true"></script>
+}

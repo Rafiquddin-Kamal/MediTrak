@@ -5,7 +5,7 @@
 <section class="page-heading">
     <div>
         <span class="eyebrow">@(Model.ForAnotherPatient ? "RECEPTION DESK" : "BOOK A VISIT")</span>
-        <h1>Choose a doctor</h1>
+        <h1>@(Model.RescheduleAppointmentId is null ? "Choose a doctor" : "Reschedule appointment")</h1>
         <p class="text-muted">
             @if (Model.ForAnotherPatient)
             {
@@ -31,7 +31,7 @@
 
 <div class="dashboard-card">
     <div class="section-heading">
-        <div><h2>Doctors</h2><p>Pick a doctor to see their open time slots.</p></div>
+        <div><h2>Doctors</h2><p>@(Model.RescheduleAppointmentId is null ? "Pick a doctor to see their open time slots." : "Choose a doctor and an available replacement time. You can reschedule an appointment at most twice.")</p></div>
         <span class="count-pill">@Model.Doctors.Count available</span>
     </div>
     @if (Model.Doctors.Count == 0)
@@ -49,7 +49,7 @@
             {
                 var plainName = doctor.Name.Replace("Dr.", "").Trim();
                 var initial = plainName.Length > 0 ? plainName[..1].ToUpperInvariant() : "D";
-                <a class="doctor-option" asp-action="Slots" asp-route-id="@doctor.Id" asp-route-patientId="@Model.PatientId">
+                <a class="doctor-option" asp-action="Slots" asp-route-id="@doctor.Id" asp-route-patientId="@Model.PatientId" asp-route-appointmentId="@Model.RescheduleAppointmentId">
                     <span class="doctor-avatar">@initial</span>
                     <span class="doctor-meta">
                         <strong>@doctor.Name</strong>

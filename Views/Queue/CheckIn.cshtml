@@ -1,0 +1,108 @@
+@model QueueCheckInViewModel
+@{
+    ViewData["Title"] = "Patient check-in";
+}
+<section class="page-heading">
+    <div>
+        <span class="eyebrow">RECEPTION DESK</span>
+        <h1>Queue check-in</h1>
+        <p class="text-muted">Select a doctor to see today's booked appointments. Checking in issues a unique token for that doctor's Dhaka-day queue.</p>
+    </div>
+</section>
+<partial name="_StatusMessage" />
+@if (TempData["QueueError"] is string error)
+{
+    <div class="alert alert-warning" role="alert">@error</div>
+}
+<div class="dashboard-card mb-4">
+    <div class="section-heading"><div><h2>Choose doctor</h2><p>Only active doctor accounts are listed.</p></div></div>
+    <form method="get" asp-action="CheckIn" class="row g-3 align-items-end">
+        <div class="col-md-8">
+            <label class="form-label" for="doctorId">Doctor</label>
+            <select class="form-select" id="doctorId" name="doctorId" required>
+                <option value="">Choose a doctor</option>
+                @foreach (var doctor in Model.Doctors)
+                {
+                    <option value="@doctor.Id" selected="@(doctor.Id == Model.SelectedDoctorId)">@doctor.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-4"><button class="btn btn-primary w-100" type="submit">Show today's appointments</button></div>
+    </form>
+</div>
+@if (!string.IsNullOrWhiteSpace(Model.SelectedDoctorId))
+{
+    <div class="dashboard-card">
+        <div class="section-heading">
+            <div><h2>Appointments eligible for check-in</h2><p>Booked and confirmed appointments for today.</p></div>
+            <span class="count-pill">@Model.Appointments.Count</span>
+        </div>
+        @if (Model.Appointments.Count == 0)
+        {
+            <div class="empty-state"><div class="empty-state-icon">◷</div><h3>No appointments available</h3><p>There are no eligible appointments for this doctor today.</p></div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle availability-table">
+                    <thead><tr><th>Patient</th><th>Time</th><th>Hospital</th><th>Status</th><th>Check in</th></tr></thead>
+                    <tbody>
+                    @foreach (var appointment in Model.Appointments)
+                    {
+                        <tr>
+                            <td><strong>@appointment.PatientName</strong></td>
+                            <td>@appointment.TimeLabel</td>
+                            <td>@appointment.HospitalName</td>
+                            <td><span class="status-pill">@appointment.Status</span></td>
+                            <td>
+                                <form asp-action="CheckIn" method="post" class="d-flex flex-wrap gap-2 align-items-center">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="appointmentId" value="@appointment.Id" />
+                                    <label class="form-check-label small"><input class="form-check-input me-1" type="checkbox" name="isEmergency" value="true" /> Emergency</label>
+                                    <button class="btn btn-sm btn-primary" type="submit">Check in</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+    <div class="dashboard-card mt-4">
+        <div class="section-heading"><div><h2>Today's checked-in queue</h2><p>You can mark a waiting patient as an emergency after check-in as well.</p></div><span class="count-pill">@Model.QueueEntries.Count token(s)</span></div>
+        @if (Model.QueueEntries.Count == 0)
+        {
+            <p class="text-muted mb-0">No one has checked in yet.</p>
+        }
+        else
+        {
+            <div class="table-responsive"><table class="table align-middle availability-table">
+                <thead><tr><th>Token</th><th>Patient</th><th>Priority</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var entry in Model.QueueEntries)
+                {
+                    <tr>
+                        <td>#@entry.Token.TokenNumber</td><td>@entry.Token.PatientName</td>
+                        <td>@(entry.Token.IsEmergency ? "Emergency" : "Regular")</td>
+                        <td>@entry.Token.Status</td>
+                        <td class="text-end">
+                            @if (entry.Token.Status == QueueTokenStatus.Waiting)
+                            {
+                                <form asp-action="Emergency" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="tokenId" value="@entry.Token.Id" />
+                                    <input type="hidden" name="doctorId" value="@Model.SelectedDoctorId" />
+                                    <input type="hidden" name="isEmergency" value="@(!entry.Token.IsEmergency)" />
+                                    <button class="btn btn-sm btn-outline-warning" type="submit">@(entry.Token.IsEmergency ? "Remove priority" : "Mark emergency")</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </div>
+
+}

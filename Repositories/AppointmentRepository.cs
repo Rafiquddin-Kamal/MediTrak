@@ -16,16 +16,57 @@ public sealed class AppointmentRepository : IAppointmentRepository
     private readonly IMongoClient _client;
     private readonly IMongoCollection<Appointment> _appointments;
     private readonly IMongoCollection<Slot> _slots;
+    private readonly IMongoCollection<PatientProfile> _patientProfiles;
 
     public AppointmentRepository(MongoDbContext context)
     {
         _client = context.Client;
         _appointments = context.Appointments;
         _slots = context.Slots;
+        _patientProfiles = context.PatientProfiles;
     }
 
     public async Task<Appointment?> GetByIdAsync(string id) =>
         await _appointments.Find(a => a.Id == id).FirstOrDefaultAsync().ConfigureAwait(false);
+
+    public async Task<bool> TryTransitionStatusAsync(string appointmentId, AppointmentStatus expectedStatus,
+        AppointmentStatus newStatus, bool isActive, DateTime nowUtc)
+    {
+        var update = Builders<Appointment>.Update.Set(a => a.Status, newStatus)
+            .Set(a => a.IsActive, isActive).Set(a => a.UpdatedAt, nowUtc);
+        var result = await _appointments.UpdateOneAsync(
+            a => a.Id == appointmentId && a.IsActive && a.Status == expectedStatus, update).ConfigureAwait(false);
+        return result.ModifiedCount == 1;
+    }
+
+    public async Task<List<Appointment>> MarkOverdueNoShowsAsync(DateTime cutoffUtc, DateTime nowUtc)
+    {
+        // Only appointments that were never checked in can become NoShow. The conditional update
+        // makes concurrent workers safe and releases the active-booking uniqueness constraints.
+        var filter = Builders<Appointment>.Filter.Eq(a => a.IsActive, true) &
+            Builders<Appointment>.Filter.Lte(a => a.StartUtc, cutoffUtc) &
+            Builders<Appointment>.Filter.In(a => a.Status, new[] { AppointmentStatus.Booked, AppointmentStatus.Confirmed });
+        var candidates = await _appointments.Find(filter).ToListAsync().ConfigureAwait(false);
+        var changed = new List<Appointment>();
+        foreach (var appointment in candidates)
+        {
+            var update = Builders<Appointment>.Update.Set(a => a.Status, AppointmentStatus.NoShow)
+                .Set(a => a.IsActive, false).Set(a => a.UpdatedAt, nowUtc);
+            var result = await _appointments.UpdateOneAsync(
+                a => a.Id == appointment.Id && a.IsActive &&
+                     (a.Status == AppointmentStatus.Booked || a.Status == AppointmentStatus.Confirmed) && a.StartUtc <= cutoffUtc,
+                update).ConfigureAwait(false);
+            if (result.ModifiedCount == 1)
+            {
+                appointment.Status = AppointmentStatus.NoShow;
+                appointment.IsActive = false;
+                appointment.UpdatedAt = nowUtc;
+                changed.Add(appointment);
+            }
+        }
+        return changed;
+    }
+
 
     public Task<List<Appointment>> GetForPatientAsync(string patientId) =>
         _appointments.Find(a => a.PatientId == patientId).SortBy(a => a.StartUtc).ToListAsync();
@@ -46,7 +87,7 @@ public sealed class AppointmentRepository : IAppointmentRepository
             : _appointments.Find(Builders<Appointment>.Filter.In(a => a.SlotId, ids) & Builders<Appointment>.Filter.Eq(a => a.IsActive, true)).ToListAsync();
     }
 
-    public async Task<CancelWriteResult> CancelAndReleaseSlotAsync(Appointment appointment, string reason, SlotRelease release, DateTime nowUtc)
+    public async Task<CancelWriteResult> CancelAndReleaseSlotAsync(Appointment appointment, string reason, SlotRelease release, DateTime nowUtc, bool enforcePatientChangeCutoff = false, bool recordLateCancellationStrike = false)
     {
         try
         {
@@ -59,19 +100,40 @@ public sealed class AppointmentRepository : IAppointmentRepository
                     .Set(a => a.CancelledAt, nowUtc)
                     .Set(a => a.CancellationReason, reason)
                     .Set(a => a.UpdatedAt, nowUtc);
-                var cancelled = await _appointments.UpdateOneAsync(s, a => a.Id == appointment.Id && a.IsActive, cancel, cancellationToken: ct)
+                var appointmentFilter = Builders<Appointment>.Filter.Eq(a => a.Id, appointment.Id) &
+                    Builders<Appointment>.Filter.Eq(a => a.IsActive, true);
+                if (enforcePatientChangeCutoff)
+                    appointmentFilter &= Builders<Appointment>.Filter.Eq(a => a.SlotId, appointment.SlotId) &
+                        Builders<Appointment>.Filter.In(a => a.Status, new[] { AppointmentStatus.Booked, AppointmentStatus.Confirmed }) &
+                        Builders<Appointment>.Filter.Gt(a => a.StartUtc, nowUtc.AddHours(2));
+                var cancelled = await _appointments.UpdateOneAsync(s, appointmentFilter, cancel, cancellationToken: ct)
                     .ConfigureAwait(false);
                 if (cancelled.ModifiedCount != 1)
                     return CancelWriteResult.AlreadyInactive;
 
                 if (release == SlotRelease.Delete)
-                    await _slots.DeleteOneAsync(s, x => x.Id == appointment.SlotId, cancellationToken: ct).ConfigureAwait(false);
+                {
+                    var deleted = await _slots.DeleteOneAsync(s, x => x.Id == appointment.SlotId, cancellationToken: ct).ConfigureAwait(false);
+                    if (deleted.DeletedCount != 1) throw new SlotReleaseFailedException();
+                }
                 else
-                    await _slots.UpdateOneAsync(s, x => x.Id == appointment.SlotId,
-                        Builders<Slot>.Update.Set(x => x.Status, SlotStatus.Blocked).Set(x => x.AppointmentId, null).Set(x => x.HeldUntil, null),
+                {
+                    var nextStatus = release == SlotRelease.Open ? SlotStatus.Open : SlotStatus.Blocked;
+                    var released = await _slots.UpdateOneAsync(s,
+                        x => x.Id == appointment.SlotId && x.Status == SlotStatus.Booked && x.AppointmentId == appointment.Id,
+                        Builders<Slot>.Update.Set(x => x.Status, nextStatus).Set(x => x.AppointmentId, null).Set(x => x.HeldUntil, null),
                         cancellationToken: ct).ConfigureAwait(false);
+                    if (released.ModifiedCount != 1) throw new SlotReleaseFailedException();
+                }
+                if (recordLateCancellationStrike)
+                    await _patientProfiles.UpdateOneAsync(s, p => p.Id == appointment.PatientId,
+                        BookingPolicyStrikeUpdate.Create(nowUtc), new UpdateOptions { IsUpsert = true }, cancellationToken: ct).ConfigureAwait(false);
                 return CancelWriteResult.Cancelled;
             }).ConfigureAwait(false);
+        }
+        catch (SlotReleaseFailedException)
+        {
+            return CancelWriteResult.AlreadyInactive;
         }
         catch (MongoCommandException ex) when (ex.Code == IllegalOperationCode)
         {
@@ -81,6 +143,59 @@ public sealed class AppointmentRepository : IAppointmentRepository
         {
             return CancelWriteResult.TransactionsUnsupported;
         }
+    }
+
+    public async Task<RescheduleWriteResult> RescheduleAsync(Appointment appointment, Slot replacement, DateTime nowUtc)
+    {
+        if (string.IsNullOrWhiteSpace(appointment.Id)) throw new ArgumentException("An appointment ID is required.", nameof(appointment));
+        if (replacement.Id == appointment.SlotId) return RescheduleWriteResult.SlotTaken;
+        try
+        {
+            using var session = await _client.StartSessionAsync().ConfigureAwait(false);
+            return await session.WithTransactionAsync(async (s, ct) =>
+            {
+                var update = Builders<Appointment>.Update
+                    .Set(a => a.SlotId, replacement.Id!)
+                    .Set(a => a.DoctorId, replacement.DoctorId)
+                    .Set(a => a.HospitalId, replacement.HospitalId)
+                    .Set(a => a.StartUtc, replacement.StartUtc)
+                    .Set(a => a.EndUtc, replacement.EndUtc)
+                    .Set(a => a.ClinicDate, appointment.ClinicDate)
+                    .Set(a => a.DoctorName, appointment.DoctorName)
+                    .Set(a => a.HospitalName, appointment.HospitalName)
+                    .Set(a => a.UpdatedAt, nowUtc)
+                    .Inc(a => a.RescheduleCount, 1);
+                var changed = await _appointments.UpdateOneAsync(s,
+                    a => a.Id == appointment.Id && a.SlotId == appointment.SlotId && a.IsActive && a.RescheduleCount < 2 &&
+                         (a.Status == AppointmentStatus.Booked || a.Status == AppointmentStatus.Confirmed) && a.StartUtc > nowUtc.AddHours(2),
+                    update, cancellationToken: ct).ConfigureAwait(false);
+                if (changed.ModifiedCount != 1)
+                {
+                    var current = await _appointments.Find(s, a => a.Id == appointment.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+                    return current is { IsActive: true, RescheduleCount: >= 2 }
+                        ? RescheduleWriteResult.RescheduleLimitReached : RescheduleWriteResult.AlreadyInactive;
+                }
+
+                var reserved = await _slots.UpdateOneAsync(s,
+                    x => x.Id == replacement.Id && x.Status == SlotStatus.Open && x.StartUtc > nowUtc,
+                    Builders<Slot>.Update.Set(x => x.Status, SlotStatus.Booked).Set(x => x.AppointmentId, appointment.Id).Set(x => x.HeldUntil, null),
+                    cancellationToken: ct).ConfigureAwait(false);
+                if (reserved.ModifiedCount != 1) throw new SlotTakenException();
+
+                var released = await _slots.UpdateOneAsync(s,
+                    x => x.Id == appointment.SlotId && x.Status == SlotStatus.Booked && x.AppointmentId == appointment.Id,
+                    Builders<Slot>.Update.Set(x => x.Status, SlotStatus.Open).Set(x => x.AppointmentId, null).Set(x => x.HeldUntil, null),
+                    cancellationToken: ct).ConfigureAwait(false);
+                if (released.ModifiedCount != 1) throw new SlotReleaseFailedException();
+                return RescheduleWriteResult.Rescheduled;
+            }).ConfigureAwait(false);
+        }
+        catch (SlotTakenException) { return RescheduleWriteResult.SlotTaken; }
+        catch (SlotReleaseFailedException) { return RescheduleWriteResult.AlreadyInactive; }
+        catch (MongoWriteException ex) when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey)
+        { return RescheduleWriteResult.DuplicateDay; }
+        catch (MongoCommandException ex) when (ex.Code == IllegalOperationCode) { return RescheduleWriteResult.TransactionsUnsupported; }
+        catch (NotSupportedException) { return RescheduleWriteResult.TransactionsUnsupported; }
     }
 
     public Task<bool> HasActiveOnDayAsync(string patientId, string doctorId, string clinicDate) =>
@@ -143,4 +258,5 @@ public sealed class AppointmentRepository : IAppointmentRepository
 
     /// <summary>Thrown inside the transaction to abort it when the slot is no longer Open.</summary>
     private sealed class SlotTakenException : Exception;
+    private sealed class SlotReleaseFailedException : Exception;
 }

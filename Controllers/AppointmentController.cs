@@ -19,12 +19,14 @@ public class AppointmentController : Controller
     private readonly IAppointmentService _appointments;
     private readonly ClinicTime _clinicTime;
     private readonly TimeProvider _time;
+    private readonly IVisitStatusService _visitStatus;
 
-    public AppointmentController(IAppointmentService appointments, ClinicTime clinicTime, TimeProvider time)
+    public AppointmentController(IAppointmentService appointments, ClinicTime clinicTime, TimeProvider time, IVisitStatusService visitStatus)
     {
         _appointments = appointments;
         _clinicTime = clinicTime;
         _time = time;
+        _visitStatus = visitStatus;
     }
 
     private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
@@ -41,9 +43,15 @@ public class AppointmentController : Controller
     // GET /Appointment/Book – Patient: choose a doctor. Receptionist: choose a patient, then a doctor.
     [HttpGet]
     [Authorize(Roles = "Patient,Receptionist")]
-    public async Task<IActionResult> Book(string? patientId, string? query)
+    public async Task<IActionResult> Book(string? patientId, string? query, string? appointmentId = null)
     {
         var actor = User.ToRecordActor();
+        if (!string.IsNullOrWhiteSpace(appointmentId))
+        {
+            var existing = await _appointments.GetAppointmentForChangeAsync(actor, appointmentId);
+            if (!existing.Succeeded) return ShowProblem(existing);
+            patientId = actor.Role == Role.Receptionist ? existing.Value!.PatientId : null;
+        }
         if (actor.Role == Role.Receptionist && string.IsNullOrWhiteSpace(patientId))
         {
             var search = await _appointments.SearchPatientsAsync(actor, query);
@@ -69,6 +77,7 @@ public class AppointmentController : Controller
         {
             PatientId = PatientIdFor(actor, patient.Value!),
             PatientName = patient.Value!.Name,
+            RescheduleAppointmentId = appointmentId,
             Doctors = doctors.Value!.Select(d => new DoctorListItem(d.Id, d.Name, d.Specialty, Fee(d.ConsultationFee))).ToList()
         });
     }
@@ -76,9 +85,15 @@ public class AppointmentController : Controller
     // GET /Appointment/Slots/{id}?patientId=... – id is the doctor's user id.
     [HttpGet]
     [Authorize(Roles = "Patient,Receptionist")]
-    public async Task<IActionResult> Slots(string id, string? patientId)
+    public async Task<IActionResult> Slots(string id, string? patientId, string? appointmentId = null)
     {
         var actor = User.ToRecordActor();
+        if (!string.IsNullOrWhiteSpace(appointmentId))
+        {
+            var existing = await _appointments.GetAppointmentForChangeAsync(actor, appointmentId);
+            if (!existing.Succeeded) return ShowProblem(existing);
+            patientId = actor.Role == Role.Receptionist ? existing.Value!.PatientId : null;
+        }
         var patient = await _appointments.GetPatientForBookingAsync(actor, patientId);
         if (!patient.Succeeded)
             return ShowProblem(patient);
@@ -100,6 +115,7 @@ public class AppointmentController : Controller
         {
             PatientId = PatientIdFor(actor, patient.Value!),
             PatientName = patient.Value!.Name,
+            RescheduleAppointmentId = appointmentId,
             DoctorId = doctor.Id,
             DoctorName = doctor.Name,
             Specialty = doctor.Specialty,
@@ -120,16 +136,19 @@ public class AppointmentController : Controller
             TempData["BookingError"] = "Choose a time slot to book.";
             return string.IsNullOrWhiteSpace(form.DoctorId)
                 ? RedirectToAction(nameof(Book), new { patientId = form.PatientId })
-                : RedirectToAction(nameof(Slots), new { id = form.DoctorId, patientId = form.PatientId });
+                : RedirectToAction(nameof(Slots), new { id = form.DoctorId, patientId = form.PatientId, appointmentId = form.RescheduleAppointmentId });
         }
 
         var actor = User.ToRecordActor();
-        var result = await _appointments.BookAsync(actor, form.SlotId, form.PatientId);
+        var result = string.IsNullOrWhiteSpace(form.RescheduleAppointmentId)
+            ? await _appointments.BookAsync(actor, form.SlotId, form.PatientId)
+            : await _appointments.RescheduleAsync(actor, form.RescheduleAppointmentId, form.SlotId);
         if (result.Succeeded)
         {
             var booked = result.Value!;
-            TempData["StatusMessage"] =
-                $"Appointment booked with {booked.DoctorName} on {_clinicTime.Format(booked.StartUtc)} at {booked.HospitalName}.";
+            TempData["StatusMessage"] = string.IsNullOrWhiteSpace(form.RescheduleAppointmentId)
+                ? $"Appointment booked with {booked.DoctorName} on {_clinicTime.Format(booked.StartUtc)} at {booked.HospitalName}."
+                : $"Appointment rescheduled with {booked.DoctorName} to {_clinicTime.Format(booked.StartUtc)}. ({booked.RescheduleCount}/2 reschedules used.)";
             return RedirectToAction(nameof(Mine), new { patientId = actor.Role == Role.Receptionist ? booked.PatientId : null });
         }
 
@@ -138,7 +157,7 @@ public class AppointmentController : Controller
 
         // Expected booking failures (slot taken, same day, blocked...): back to the slot list with the reason.
         TempData["BookingError"] = result.Message;
-        return RedirectToAction(nameof(Slots), new { id = form.DoctorId, patientId = form.PatientId });
+        return RedirectToAction(nameof(Slots), new { id = form.DoctorId, patientId = form.PatientId, appointmentId = form.RescheduleAppointmentId });
     }
 
     // GET /Appointment/Mine?patientId=... – Patient: own list. Receptionist: the chosen patient's list.
@@ -166,6 +185,31 @@ public class AppointmentController : Controller
             Upcoming = result.Value!.Where(a => a.IsActive && a.EndUtc > now).OrderBy(a => a.StartUtc).Select(ToItem).ToList(),
             Past = result.Value!.Where(a => !a.IsActive || a.EndUtc <= now).OrderByDescending(a => a.StartUtc).Select(ToItem).ToList()
         });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "Patient,Receptionist")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Cancel(string appointmentId)
+    {
+        var actor = User.ToRecordActor();
+        var existing = await _appointments.GetAppointmentForChangeAsync(actor, appointmentId);
+        if (!existing.Succeeded) return ShowProblem(existing);
+        var patientId = actor.Role == Role.Receptionist ? existing.Value!.PatientId : null;
+        var result = await _appointments.CancelAsync(actor, appointmentId);
+        TempData[result.Succeeded ? "StatusMessage" : "BookingError"] = result.Message ??
+            (result.Succeeded ? "Appointment cancelled." : "The appointment could not be cancelled.");
+        return RedirectToAction(nameof(Mine), new { patientId });
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "Patient")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Confirm(string appointmentId)
+    {
+        var result = await _visitStatus.ConfirmAsync(User.ToRecordActor(), appointmentId);
+        TempData[result.Succeeded ? "StatusMessage" : "BookingError"] = result.Message;
+        return RedirectToAction(nameof(Mine));
     }
 
     // GET /Appointment/Schedule – the signed-in doctor's appointments, today onwards.
@@ -212,7 +256,13 @@ public class AppointmentController : Controller
         StatusLabel(a.Status),
         a.IsActive ? "status-active" : "status-inactive",
         a.BookedByRole == Role.Receptionist ? "Reception" : "Online",
-        a.CancellationReason);
+        a.CancellationReason ?? (a.RescheduleCount > 0 ? $"Rescheduled {a.RescheduleCount}/2 times." : null),
+        User.IsInRole("Patient") && a.Status == AppointmentStatus.Booked && a.StartUtc > UtcNow,
+        User.IsInRole("Patient") || User.IsInRole("Receptionist") ?
+            a.IsActive && (a.Status is AppointmentStatus.Booked or AppointmentStatus.Confirmed) && a.StartUtc - UtcNow > AppointmentService.ChangeCutoff : false,
+        (User.IsInRole("Patient") || User.IsInRole("Receptionist")) && a.IsActive &&
+            (a.Status is AppointmentStatus.Booked or AppointmentStatus.Confirmed) && a.RescheduleCount < AppointmentService.MaximumReschedules &&
+            a.StartUtc - UtcNow > AppointmentService.ChangeCutoff);
 
     private static string StatusLabel(AppointmentStatus status) => status switch
     {

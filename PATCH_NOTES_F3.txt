@@ -1,0 +1,25 @@
+MediTrak F3 — Cancellation, Rescheduling & No-Show Policy
+
+Policy implemented
+- Patient can change their own appointment; Receptionist can change an appointment for a patient.
+- Only active Booked or Confirmed appointments may be cancelled or rescheduled.
+- No cancellation/reschedule is allowed at or inside the 2-hour cutoff.
+- A cancellation is late when it is less than 24 hours but more than 2 hours before the appointment. Exactly 24 hours is not late.
+- Each appointment may be rescheduled at most twice.
+- Rescheduling keeps the same appointment ID and updates the appointment, reserves the replacement slot, and reopens the original slot in one MongoDB transaction.
+- A patient cancellation marks the appointment Cancelled/inactive and reopens the slot in one transaction.
+- Each no-show (F11) and each late cancellation records one patient strike.
+- Strikes older than 30 days are pruned atomically. The third strike in the rolling 30-day window blocks new bookings for 7 days.
+- A booking block ends at the exact BlockedUntil instant.
+- Cancellation and reschedule notifications are sent to patient and doctor independently; notification failures do not undo the saved change.
+- The existing F2 booking path enforces BlockedUntil, and F3 rescheduling also checks it.
+
+Files in this patch are relative to the MediTrak project root. Extract/merge this ZIP into the folder containing MediTrak.Web.csproj and allow the changed files to be replaced. Do not extract into the parent MediTest folder.
+
+The patch preserves the F11 no-show test additions previously applied and extends them so no-shows record policy strikes. It does not include global.json; keep the .NET 10 Microsoft Testing Platform global.json already created in your project.
+
+After extraction, run:
+  dotnet build .\MediTrak.Web.csproj
+  dotnet test .\tests\MediTrak.Tests\MediTrak.Tests.csproj
+
+The tests require the MEDITRAK_TEST_MONGO environment variable to point at your local replica set for MongoDB integration tests. Do not paste connection strings containing credentials into chat.

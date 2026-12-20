@@ -1,3 +1,5 @@
+using MediTrack.Web.Services;
+
 namespace MediTrack.Web.Models.ViewModels;
 
 public sealed class HomeDashboardViewModel
@@ -8,4 +10,5 @@ public sealed class HomeDashboardViewModel
     public string? Phone { get; set; }
     public DateTime? DateOfBirth { get; set; }
     public string? Address { get; set; }
+    public QueueEntry? TodayQueue { get; set; }
 }

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using MediTrack.Web.Infrastructure;
 using MediTrack.Web.Models;
 using MediTrack.Web.Models.ViewModels;
 using MediTrack.Web.Services;
@@ -11,8 +12,13 @@ namespace MediTrack.Web.Controllers;
 public class HomeController : Controller
 {
     private readonly IProfileService _profiles;
+    private readonly IQueueService _queue;
 
-    public HomeController(IProfileService profiles) => _profiles = profiles;
+    public HomeController(IProfileService profiles, IQueueService queue)
+    {
+        _profiles = profiles;
+        _queue = queue;
+    }
 
     // GET / — show the signed-in patient's actual profile details on their dashboard.
     public async Task<IActionResult> Index()
@@ -33,6 +39,9 @@ public class HomeController : Controller
                 model.Phone = profile?.Phone;
                 model.DateOfBirth = profile?.DateOfBirth;
                 model.Address = profile?.Address;
+                var queue = await _queue.GetPatientStatusAsync(User.ToRecordActor());
+                if (queue.Succeeded)
+                    model.TodayQueue = queue.Value;
             }
         }
 

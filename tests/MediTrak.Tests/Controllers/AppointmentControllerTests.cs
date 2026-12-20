@@ -19,6 +19,7 @@ public class AppointmentControllerTests
 
     private readonly IAppointmentService _service = Substitute.For<IAppointmentService>();
     private readonly FixedClock _clock = new(Sample.Now);
+    private readonly IVisitStatusService _visitStatus = Substitute.For<IVisitStatusService>();
 
     public AppointmentControllerTests()
     {
@@ -29,7 +30,7 @@ public class AppointmentControllerTests
     private AppointmentController As(RecordActor actor)
     {
         var http = new DefaultHttpContext { User = Sample.Principal(actor) };
-        return new AppointmentController(_service, new ClinicTime("Asia/Dhaka"), _clock)
+        return new AppointmentController(_service, new ClinicTime("Asia/Dhaka"), _clock, _visitStatus)
         {
             ControllerContext = new ControllerContext { HttpContext = http },
             TempData = new TempDataDictionary(http, Substitute.For<ITempDataProvider>()),

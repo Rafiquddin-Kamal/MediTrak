@@ -62,7 +62,7 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 |---|---|---|---|---|
 | F1 | Doctor Availability Scheduling | Weekly templates (day, hours, slot length, breaks) per hospital generate bookable slots; overlapping times across hospitals are rejected. | 1 | **Done** |
 | F2 | Online Appointment Booking | Slot reserved in a transaction, so no double booking; at most one active booking per patient per doctor per day; patients blocked by F3 cannot book. | 1 | **Done** |
-| F3 | Cancellation, Rescheduling & No-Show Policy | No changes within 2 h of the start; at most 2 reschedules; a freed slot goes to the waitlist (F5); 3 no-shows or late cancellations in 30 days block booking for 7 days. | 2 | Not started |
+| F3 | Cancellation, Rescheduling & No-Show Policy | No changes within 2 h of the start; cancellation within 24 h (but outside 2 h) is late; at most 2 reschedules; 3 no-shows or late cancellations in 30 days block booking for 7 days. | 2 | **Implemented** |
 | F4 | Smart Doctor Search & Earliest-Slot Finder | Filter by specialty, hospital, fee and date; show only verified doctors who are not on leave and have open slots; rank by earliest slot, then rating; one-click "book earliest available". | 2 | Not started |
 | F5 | Waitlist & Auto Slot Allocation | A freed slot is offered to the first in line with a 15-minute hold, then passes to the next; accepting books the slot. | 3 | Not started |
 | F6 | Doctor Credential Verification | Pending → Approved / Rejected (with reason) / Suspended; only Approved doctors can publish slots; an expired licence auto-suspends the doctor and flags upcoming appointments. | 3 | Not started |
@@ -73,8 +73,8 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 |---|---|---|---|---|
 | F8 | Patient Health Record & Medical History | Per-visit notes, vitals and ICD-10 diagnosis; allergies, conditions and surgeries as a timeline; only the treating doctor can edit, only within 24 h. Allergy data feeds F18. | 1 | **Done** |
 | F9 | Lab Test Ordering & Result Review | Ordered → Sample Collected → Result Uploaded → Reviewed; PDF/image upload with type and size validation; outside reports uploaded by patients go to doctor review; access checked by F12. | 3 | Not started |
-| F10 | Queue & Token Management | Token at check-in; live queue position and estimated wait; emergency priority. | 1 | Not started (**next**) |
-| F11 | Visit Status Tracking | Booked → Confirmed → Checked-in → In Consultation → Completed / Cancelled / No-show; invalid transitions rejected; automatic no-show after a grace period. | 2 | Not started |
+| F10 | Queue & Token Management | Token at check-in; live queue position and estimated wait; emergency priority. | 1 | **Implemented; pending local verification** |
+| F11 | Visit Status Tracking | Booked → Confirmed → Checked-in → In Consultation → Completed / Cancelled / No-show; patient confirmation; automatic no-show 15 minutes after start for appointments not checked in. | 2 | **Core implemented; remaining transitions pending** |
 | F12 | Record Access Consent & Audit Log | Patient grants or revokes a doctor's access; every record view is checked and logged; the patient sees the log. | 2 | Not started |
 | F13 | Patient Feedback & Ratings | Only after a Completed visit; one review per visit; admin moderation; doctor's average rating recalculated. | 4 | Not started |
 | F14 | Appointment Confirmation & Reminders | A 24 h reminder asks the patient to confirm; unconfirmed 2 h before the start → auto-cancel and slot to waitlist (F5); reminders cancelled when the appointment changes; in-app inbox. | 3 | Not started |
@@ -417,7 +417,7 @@ older ones), wrong roles are refused, and the student can explain the code.
 |---|---|---|
 | 0 | Foundation (below) | Shared by the other features |
 | Sprint 1 | F1 → F2 → F10; F15 → F17 (F1, F2 and F8 are done; **F10 is next**, see its plan at the end) | Booking needs slots; tokens need appointments; prescriptions need medicines |
-| Sprint 2 | F11 → F3 → F4; F12; F18 → F16 | F3 needs F11's no-show status |
+| Sprint 2 | F11 (remaining transitions) → F3 → F4; F12; F18 → F16 | F3 needs F11's no-show status |
 | Sprint 3 | F6 → F5 → F14; F9; F19 | F14 releases slots to F5; F9 needs F12; F19 needs F17 |
 | Sprint 4 | F7; F13; F20 | They use data from the earlier features |
 
@@ -434,7 +434,7 @@ Collection and class names are suggestions from the team's class diagram.
 |---|---|---|---|---|
 | F1 | Doctor | `AvailabilityTemplate`, `Slot` (Open/Held/Booked/Blocked) | Generate slots for a limited period ahead. Generating twice must not duplicate: unique index on doctor + start. Only Approved doctors; seed demo doctors as Approved until F6. | Overlap at another hospital; back-to-back allowed; break skipped; generated twice |
 | F2 | Patient, Receptionist | `Appointment`, `AppointmentStatus` | One transaction: conditionally change the slot Open → Booked, then insert the appointment. Back the per-day rule with a unique partial index. Define all the F11 statuses now. | Two simultaneous bookings, one wins; second the same day; blocked patient; past slot |
-| F3 | Patient, Receptionist | `CancellationService` | Reschedule = book the new slot and free the old in one transaction. Release slots through one shared `ISlotReleaseService`, which F5 extends. Keep a count on the appointment. | Both sides of 2 h; third reschedule; third strike blocks; strike 31 days old ignored; block ends after 7 days |
+| F3 | Patient, Receptionist | `AppointmentService`, `AppointmentRepository`, `PatientProfileRepository` | Rescheduling updates the existing appointment and reserves/releases both slots in one transaction. The repository shares slot-release transactions with doctor schedule changes; F5 can extend the release path for waitlists. Keep the reschedule count on the appointment. | Both sides of 2 h and 24 h; third reschedule; third strike blocks; strike 31 days old ignored; block ends after 7 days |
 | F4 | Patient | `DoctorSearchService` | Unrated doctors sort last on ties. Leave has no effect until F7. "Book earliest" calls F2's service; if the slot has just gone, say so. | Each filter; unapproved doctor hidden; no open slots hidden; tie broken by rating |
 | F5 | Patient | `WaitlistEntry`, `WaitlistHoldWorker` | Slot becomes Held with `HeldUntil`. Accepting goes through F2's rules. The check at acceptance, not the worker, decides expiry. | First in line offered; accept at 14:59 and 15:01; passes on; empty list reopens the slot |
 | F6 | Admin, Doctor | `CredentialService`, `LicenceExpiryWorker` | Allow only listed transitions; rejection needs a reason. Use the shared notifications to flag appointments. | Invalid transition; no reason; suspended doctor cannot publish; expiry day itself |
@@ -453,14 +453,24 @@ Collection and class names are suggestions from the team's class diagram.
 | F19 | Pharmacist, Patient | `PharmacyOrder`, `OrderItem` | Deduct with conditional updates in one transaction. Only the latest prescription version can be filled. | Wrong code; order spans two batches; simultaneous fills; overfilling; rollback on failure |
 | F20 | Admin | `AnalyticsService` | Aggregation in repositories. Group by Dhaka hours. Neutralise CSV cells starting with `= + - @`. | Empty range; end before start; no visits (no division by zero); both end dates included |
 
+### F3 implementation policy
+
+- A patient may cancel or reschedule their own active `Booked` or `Confirmed` appointment. A receptionist may do so for a patient. Doctors, admins and other roles cannot use these patient-side actions.
+- The change cutoff is strict: at exactly 2 hours before the scheduled start, cancellation and rescheduling are refused. The repository repeats this check conditionally to prevent stale requests from bypassing it.
+- A cancellation is **late** when it is made less than 24 hours before the appointment and more than 2 hours before it. Exactly 24 hours is not late; exactly 2 hours is already inside the prohibited window. A late cancellation adds one patient strike. Rescheduling does not add a strike.
+- Every no-show adds one strike. The patient profile stores strike timestamps and prunes entries outside the rolling 30-day window atomically. The third strike applies `BlockedUntil = now + 7 days`; booking is allowed again at the exact `BlockedUntil` instant.
+- An appointment may be rescheduled at most twice. The same appointment record is updated, preserving its identity and history count. The replacement slot is reserved, the appointment is updated, and the original slot is reopened in one MongoDB transaction. A failed step rolls back all three changes.
+- A normal patient/receptionist cancellation marks the appointment `Cancelled`/inactive and reopens its slot in one transaction. Doctor schedule removal continues to use the existing Block/Delete slot-release modes and does not penalize the patient.
+- Patient and doctor receive in-app cancellation/reschedule notices. Notification failures do not undo committed appointment changes. Booking restrictions are enforced by the existing F2 booking check and also apply to rescheduling.
+
 ### 5.6 Open questions – ask the team first
 
 | Feature | Question |
 |---|---|
-| F3 | Changes are refused within 2 h of the start, so what counts as a "late cancellation"? |
+| F3 | Resolved: cancellation less than 24 h before start, but more than 2 h before start, is late and adds one strike. |
 | F3, F14 | Does an automatic cancellation for not confirming count towards the booking block? |
 | F14 | What happens to appointments booked less than 24 h or less than 2 h ahead? |
-| F11 | How long is the no-show grace period? Which roles may make each transition? |
+| F11 | Which roles may make each remaining transition (cancellation and doctor-side status changes)? |
 | F12 | Does a doctor need consent before the first visit? Is there an emergency override? |
 | F9 | Who collects samples and uploads results (there is no lab role)? Which file size limit? |
 | F10 | How is the estimated wait calculated? Who may mark an emergency? |
@@ -696,9 +706,9 @@ B11–B16 were run the same way (53 checks passed).
 | Should only doctors a patient booked see their health record? | Not yet: any doctor can (F8 policy); F12 could restrict it |
 | When a doctor removes a day, are patients told by email/SMS too? | In-app notice only (F10 adds other channels) |
 
-## Next feature – F10 Queue & Token Management
+## F10 – Queue & Token Management implementation notes
 
-**Why F10 next:** section 5.4 – Sprint 1 is F1 → F2 → F10, and tokens need appointments, which F2 now provides.
+**Why F10 follows F2:** section 5.4 places F10 after F1 and F2 because tokens depend on booked appointments.
 **Depends on:** F2 (`Appointment`, `AppointmentRepository`, `ClinicDate`, `AppointmentStatus.CheckedIn/InConsultation`). F11 will
 later take over every status change, so keep F10's status writes in **one** repository method that F11 can replace.
 
@@ -706,7 +716,7 @@ later take over every status change, so keep F10's status writes in **one** repo
 day and come from an atomic counter; patients see their live position and estimated wait; emergencies are served first;
 patients see only their own details.
 
-### Ask the team first (section 5.6)
+### Team defaults used for F10 (section 5.6)
 
 | Question | Proposed default until answered |
 |---|---|
@@ -715,7 +725,7 @@ patients see only their own details.
 | How early / late may a patient check in? | From 60 min before the start until the end of that clinic day |
 | Walk-ins without an appointment? | Not in F10 (only booked appointments get tokens) |
 
-### Steps (follow section 5.3, one at a time)
+### Implemented F10 components
 
 1. **Model** – `Models/QueueToken.cs`: `Id, AppointmentId, DoctorId, DoctorName, PatientId, PatientName, HospitalId,
    ClinicDate ("yyyy-MM-dd", Dhaka), TokenNumber, IsEmergency, Status, CheckedInAt, CheckedInByUserId, CalledAt, CompletedAt`.
@@ -757,9 +767,30 @@ patients see only their own details.
    the demo doctors, then check in as receptionist@meditrack.local).
 9. **Watch out:** `ScheduleChangeService.RemoveDayAsync` cancels every *active* appointment later today – once F10 exists,
    skip appointments already `CheckedIn`/`InConsultation` (or ask the team), and add a test for it.
-10. **Verify + document** – build with 0 warnings, run all tests on a standalone server and a replica set (section 4), try
-    it as Receptionist, Doctor and Patient, set F10's Status to **Done**, add F10 manual test cases (Q1…), and use a commit
-    message such as `F10: issue queue tokens at check-in with atomic per-day counter`.
+10. **Verify + document** – build with 0 warnings, run all tests on a standalone server and a replica set (section 4), and
+    complete the browser checks Q1–Q12 below as Receptionist, Doctor and Patient. Only after those checks pass, set F10's
+    Status to **Done**. A suitable commit message is `F10: issue queue tokens at check-in with atomic per-day counter`.
+
+### F10 manual verification (Q1–Q12)
+
+After applying the F10 patch, verify these in the browser against a MongoDB replica set (transactions are required):
+
+| ID | Role | Action | Expected result |
+|---|---|---|---|
+| Q1 | Receptionist | Open Queue check-in and select a doctor with an appointment today. | Only that doctor's eligible booked/confirmed appointments appear. |
+| Q2 | Receptionist | Try to check in an appointment more than 60 minutes before its start. | Check-in is refused and no token is issued. |
+| Q3 | Receptionist | Check in exactly 60 minutes before the appointment. | Appointment becomes CheckedIn and a token is issued. |
+| Q4 | Receptionist | Check in the same appointment again. | The second attempt is refused; the original token remains. |
+| Q5 | Receptionist | Check in two patients for one doctor. | Each receives a different token number, starting from 1 for that doctor and Dhaka day. |
+| Q6 | Receptionist | Mark a waiting token as emergency after check-in. | It moves ahead of regular waiting tokens. |
+| Q7 | Doctor | Open Today's queue and choose Call next. | The earliest emergency is called first; emergency ties use check-in order. |
+| Q8 | Doctor | Complete the called patient. | Token becomes Done and appointment becomes Completed/inactive. |
+| Q9 | Patient | Open Today's queue token. | The patient sees only their own token, people ahead and estimated wait. |
+| Q10 | Patient | Keep the token page open while the doctor calls the next patient. | Status/position refreshes automatically (15-second polling). |
+| Q11 | Doctor | Open another doctor's queue URL. | Access is refused; a doctor sees only their own queue. |
+| Q12 | Doctor | Remove a day containing CheckedIn/InConsultation appointments. | In-progress appointments are not cancelled by schedule removal. |
+
+**F10 defaults:** check-in opens exactly 60 minutes before the appointment and remains available until the end of that Dhaka clinic day; walk-ins are not included. Estimated wait is the number of waiting patients ahead multiplied by the checked-in appointment's slot duration. The next patient has position and estimated wait of zero. Receptionists can set emergency priority at check-in or from the check-in queue; doctors can change it while the patient is waiting.
 
 ## Third-party packages
 | Package | Purpose |

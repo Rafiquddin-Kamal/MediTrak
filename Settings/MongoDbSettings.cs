@@ -36,4 +36,6 @@ public class MongoDbSettings
     public string AvailabilityTemplatesCollectionName { get; set; } = "availabilityTemplates";
     public string SlotsCollectionName { get; set; } = "slots";
     public string AppointmentsCollectionName { get; set; } = "appointments";
+    public string QueueTokensCollectionName { get; set; } = "queueTokens";
+    public string QueueCountersCollectionName { get; set; } = "queueCounters";
 }
