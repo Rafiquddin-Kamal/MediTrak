@@ -67,6 +67,25 @@ public sealed class SlotRepository : ISlotRepository
         return result.DeletedCount;
     }
 
+    public Task<List<Slot>> GetLapsedHoldsAsync(DateTime nowUtc) =>
+        _slots.Find(s => s.Status == SlotStatus.Held && s.HeldUntil <= nowUtc).SortBy(s => s.StartUtc).ToListAsync();
+
+    public async Task<bool> EndHoldAsync(string slotId, DateTime expectedHeldUntil, DateTime nowUtc)
+    {
+        var result = await _slots.UpdateOneAsync(
+            s => s.Id == slotId && s.Status == SlotStatus.Held && s.HeldUntil == expectedHeldUntil,
+            Builders<Slot>.Update.Set(s => s.HeldUntil, nowUtc)).ConfigureAwait(false);
+        return result.MatchedCount == 1;
+    }
+
+    public async Task<bool> ReopenHeldAsync(string slotId, DateTime expectedHeldUntil)
+    {
+        var result = await _slots.UpdateOneAsync(
+            s => s.Id == slotId && s.Status == SlotStatus.Held && s.HeldUntil == expectedHeldUntil,
+            Builders<Slot>.Update.Set(s => s.Status, SlotStatus.Open).Set(s => s.HeldUntil, null)).ConfigureAwait(false);
+        return result.ModifiedCount == 1;
+    }
+
     /// <summary>Upserts by the unique doctor/start key; existing slots are never overwritten.</summary>
     public async Task<int> InsertIfAbsentAsync(IReadOnlyCollection<Slot> slots)
     {

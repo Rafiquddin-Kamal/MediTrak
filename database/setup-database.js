@@ -153,6 +153,19 @@ const collections = {
     }
   },
 
+  // F5: one patient waiting for one doctor on one Dhaka day. isActive is true while Waiting or Offered.
+  waitlistEntries: {
+    required: ['patientId', 'doctorId', 'doctorName', 'clinicDate', 'status', 'isActive', 'joinedAt'],
+    properties: {
+      patientId: id, doctorId: id, doctorName: text,
+      clinicDate: { bsonType: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+      status: oneOf('Waiting', 'Offered', 'Accepted', 'Declined', 'Expired', 'Left', 'Closed'),
+      isActive: bool, joinedAt: date, offeredSlotId: optional('objectId'), offerStartUtc: optional('date'),
+      offerHospitalName: optional('string'), offerExpiresAt: optional('date'),
+      appointmentId: optional('objectId'), updatedAt: optional('date')
+    }
+  },
+
   // F10: one token per checked-in appointment; token numbers are unique per doctor and Dhaka day.
   queueTokens: {
     required: ['appointmentId', 'doctorId', 'doctorName', 'patientId', 'patientName', 'hospitalId',
@@ -237,6 +250,16 @@ target.appointments.createIndex(
   { name: 'ux_appointments_active_slot', unique: true, partialFilterExpression: { isActive: true } });
 target.appointments.createIndex({ patientId: 1, startUtc: 1 }, { name: 'ix_appointments_patient_startUtc' });
 target.appointments.createIndex({ doctorId: 1, startUtc: 1 }, { name: 'ix_appointments_doctor_startUtc' });
+
+target.waitlistEntries.createIndex(
+  { patientId: 1, doctorId: 1, clinicDate: 1 },
+  { name: 'ux_waitlist_patient_doctor_day', unique: true, partialFilterExpression: { isActive: true } });
+target.waitlistEntries.createIndex(
+  { offeredSlotId: 1 },
+  { name: 'ux_waitlist_offered_slot', unique: true, partialFilterExpression: { status: 'Offered' } });
+target.waitlistEntries.createIndex(
+  { doctorId: 1, clinicDate: 1, status: 1, joinedAt: 1 },
+  { name: 'ix_waitlist_doctor_day_status_joinedAt' });
 
 print(`Database "${target.getName()}" is ready:`);
 for (const name of Object.keys(collections))

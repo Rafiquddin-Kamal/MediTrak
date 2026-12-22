@@ -33,7 +33,7 @@
         <div class="empty-state">
             <div class="empty-state-icon">◷</div>
             <h3>No open slots</h3>
-            <p>@Model.DoctorName has no free time in the next @Model.WindowDays days. Try another doctor or check again later.</p>
+            <p>@Model.DoctorName has no free time in the next @Model.WindowDays days. Try another doctor@(Model.ForAnotherPatient || Model.Days.Count == 0 ? " or check again later" : ", or join the waitlist for a day below").</p>
             <a asp-action="Book" asp-route-patientId="@Model.PatientId" class="btn btn-primary">Choose another doctor</a>
         </div>
     }
@@ -50,7 +50,7 @@
                         if (!slot.CanBook)
                         {
                             <div class="slot-button slot-unavailable @(slot.IsYours ? "slot-yours" : "")" aria-disabled="true"
-                                 title="@(slot.IsYours ? "You have booked this time" : "This time is already booked")">
+                                 title="@(slot.IsYours ? "You have booked this time" : slot.Availability == SlotAvailability.OnHold ? "This time is held for a patient on the waitlist" : "This time is already booked")">
                                 <strong>@slot.TimeLabel</strong>
                                 <small>@slot.HospitalName · @slot.StateLabel</small>
                             </div>
@@ -76,6 +76,15 @@
                         </form>
                     }
                 </div>
+                @if (day.CanJoinWaitlist && !Model.ForAnotherPatient && Model.RescheduleAppointmentId is null)
+                {
+                    <form asp-controller="Waitlist" asp-action="Join" method="post" class="mt-2">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="doctorId" value="@Model.DoctorId" />
+                        <input type="hidden" name="date" value="@day.Date" />
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Fully booked – join the waitlist</button>
+                    </form>
+                }
             </div>
         }
     }

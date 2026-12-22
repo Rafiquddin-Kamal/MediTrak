@@ -42,7 +42,12 @@ public sealed class SlotPickerViewModel
     public int OpenCount => Days.Sum(d => d.Slots.Count(s => s.CanBook));
 }
 
-public sealed record SlotDayGroup(string DayLabel, List<SlotItem> Slots);
+/// <summary>Date is the clinic day as yyyy-MM-dd, posted by the "Join waitlist" button (F5).</summary>
+public sealed record SlotDayGroup(string DayLabel, List<SlotItem> Slots, string Date = "")
+{
+    /// <summary>F5: fully booked, and none of the bookings is the patient's own.</summary>
+    public bool CanJoinWaitlist => Slots.Count > 0 && Slots.All(s => !s.CanBook && !s.IsYours);
+}
 
 /// <summary>A slot button. Only Available slots can be booked; the others are shown greyed out with <see cref="StateLabel"/>.</summary>
 public sealed record SlotItem(string SlotId, string TimeLabel, string HospitalName, SlotAvailability Availability = SlotAvailability.Available)

@@ -21,7 +21,7 @@ public enum SlotRelease
     Block,
     /// <summary>The slot is deleted (the doctor removed the weekly schedule it came from).</summary>
     Delete,
-    /// <summary>The slot becomes Open again and can be booked by another patient.</summary>
+    /// <summary>The slot can be used by another patient: Open, or Held for the F5 waitlist if someone is waiting for that doctor and day.</summary>
     Open
 }
 
@@ -70,7 +70,7 @@ public interface IAppointmentRepository
     /// </summary>
     Task<CancelWriteResult> CancelAndReleaseSlotAsync(Appointment appointment, string reason, SlotRelease release, DateTime nowUtc, bool enforcePatientChangeCutoff = false, bool recordLateCancellationStrike = false);
 
-    /// <summary>Atomically reserves the replacement slot, updates the appointment, and reopens its old slot.</summary>
+    /// <summary>Atomically reserves the replacement slot, updates the appointment, and releases its old slot (Open, or Held for the F5 waitlist).</summary>
     Task<RescheduleWriteResult> RescheduleAsync(Appointment appointment, Slot replacement, DateTime nowUtc);
 
     Task<bool> HasActiveOnDayAsync(string patientId, string doctorId, string clinicDate);

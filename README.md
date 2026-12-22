@@ -7,7 +7,7 @@ prescribe, and pharmacists fill the prescriptions, across a small network of hos
 ([Windows](#windows) · [macOS](#macos)) · [2. Connect to MongoDB](#2-connect-to-the-mongodb-cluster) · [3. Run](#3-run) ·
 [4. Tests](#4-unit-tests) · [5. Instructions for AI agents](#5-instructions-for-ai-agents) ·
 [Project structure](#folder-structure-and-mvc-mapping) · [F8 reference](#f8--patient-health-record--medical-history) ·
-[F2 reference](#f2--online-appointment-booking) · [F4 reference](#f4--smart-doctor-search--earliest-slot-finder) · [Next: F10 plan](#next-feature--f10-queue--token-management)
+[F2 reference](#f2--online-appointment-booking) · [F4 reference](#f4--smart-doctor-search--earliest-slot-finder) · [F5 reference](#f5--waitlist--auto-slot-allocation) · [Next: F10 plan](#next-feature--f10-queue--token-management)
 
 ## The 20 features
 
@@ -64,7 +64,7 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 | F2 | Online Appointment Booking | Slot reserved in a transaction, so no double booking; at most one active booking per patient per doctor per day; patients blocked by F3 cannot book. | 1 | **Done** |
 | F3 | Cancellation, Rescheduling & No-Show Policy | No changes within 2 h of the start; cancellation within 24 h (but outside 2 h) is late; at most 2 reschedules; 3 no-shows or late cancellations in 30 days block booking for 7 days. | 2 | **Implemented** |
 | F4 | Smart Doctor Search & Earliest-Slot Finder | Filter by specialty, hospital, fee and date; show only verified doctors who are not on leave and have open slots; rank by earliest slot, then rating; one-click "book earliest available". | 2 | **Implemented; pending browser check** |
-| F5 | Waitlist & Auto Slot Allocation | A freed slot is offered to the first in line with a 15-minute hold, then passes to the next; accepting books the slot. | 3 | Not started |
+| F5 | Waitlist & Auto Slot Allocation | A freed slot is offered to the first in line with a 15-minute hold, then passes to the next; accepting books the slot. | 3 | **Implemented; pending browser check** |
 | F6 | Doctor Credential Verification | Pending → Approved / Rejected (with reason) / Suspended; only Approved doctors can publish slots; an expired licence auto-suspends the doctor and flags upcoming appointments. | 3 | Not started |
 | F7 | Doctor Leave & Bulk Rescheduling | Leave flags affected appointments, notifies patients, and offers the 3 nearest alternatives or cancellation; unresolved after 24 h → escalated to Admin. | 4 | Not started |
 
@@ -474,6 +474,7 @@ Collection and class names are suggestions from the team's class diagram.
 | F12 | Does a doctor need consent before the first visit? Is there an emergency override? |
 | F9 | Who collects samples and uploads results (there is no lab role)? Which file size limit? |
 | F10 | How is the estimated wait calculated? Who may mark an emergency? |
+| F5 | Resolved with defaults: wait for one doctor on one fully booked day; a missed or declined offer leaves the line; patients who cannot book are skipped but keep their place; no offer unless the full 15 minutes end before the start; patients only. |
 | F4 | Resolved with team defaults: patients only; maximum fee only (inclusive); date = one exact Dhaka day; a slot taken at booking is reported, never replaced; no demo ratings; specialty = the profile's free-text `Specialty`. |
 | F18 | Can the doctor acknowledge every severity, or are the worst ones blocked outright? |
 | F15 | Who sets the low-stock threshold, and is it per medicine or per pharmacy? |
@@ -502,6 +503,7 @@ Controllers/            C – thin: check role and input, call a service, return
   HealthRecordController.cs F8: patient search, record, visits, medical history
   AvailabilityController.cs F1: weekly schedules, slot generation; F2: remove a day or a weekly schedule
   AppointmentController.cs  F2: choose patient / doctor / slot, book, my appointments, doctor schedule
+  WaitlistController.cs     F5: join, place in line, accept / decline an offer
   DoctorSearchController.cs F4: filter doctors, earliest slot, "book earliest"
   DoctorManagementController.cs, NotificationController.cs
 Models/                 M – MongoDB documents
@@ -511,6 +513,7 @@ Models/                 M – MongoDB documents
   ClinicalCodes.cs                   ICD-10 validation shared by forms and services
   AvailabilityTemplate.cs, Slot.cs   F1 weekly schedule and bookable slot
   Appointment.cs, AppointmentStatus.cs  F2 booking (all F11 statuses defined)
+  WaitlistEntry.cs                   F5 one patient waiting for one doctor on one day
   DoctorSearch.cs                    F4 search criteria and results (not stored)
   Hospital, Department, Pharmacy, DoctorProfile, PatientProfile, Notification
   ViewModels/                        LoginViewModel, HealthRecordViewModels, AvailabilityViewModels, AppointmentViewModels, ...
@@ -527,6 +530,8 @@ Services/               M – business rules
   RecordAccessPolicy        who may see a record (replaced by F12 consent later)
   AvailabilityService, AvailabilityManagementService   F1 rules
   AppointmentService        every F2 rule (open future slot, approved doctor, block, one per doctor per day, overlaps)
+  BookingRules              F2 rules 2–5, shared by a normal booking and an accepted waitlist offer (F5)
+  WaitlistService           every F5 rule (join, 15-minute hold, accept, pass on, reopen)
   DoctorSearchService       every F4 rule (filters, approved + open slot only, ranking, book earliest via F2)
   ScheduleChangeService     doctor removes a day / weekly schedule: close slots, cancel bookings, notify patients
   ProfileService, AdminDoctorService, NotificationService
@@ -779,6 +784,51 @@ range boundaries, Approved-only profile search, fee boundary, case-insensitive s
 
 S1–S7 and S9–S12 were run over HTTP against a throw-away database on a local standalone MongoDB (32 checks passed); S8 is
 covered by the service tests.
+
+## F5 – Waitlist & Auto Slot Allocation
+
+**Status: implemented; pending browser check.** Rules are in `WaitlistService`; F2's booking rules 2–5 moved unchanged from
+`AppointmentService` to `BookingRules` so both use the same code. Needs a replica set, like F2.
+
+**Business rules**
+1. Patients only. A patient waits for **one doctor on one Asia/Dhaka day** in the 14-day window, only if that day still has
+   slots but none is Open, and they have no active appointment with that doctor that day. One active entry per patient, doctor
+   and day (unique partial index). A patient blocked by F3 cannot join.
+2. When a patient or receptionist cancels or reschedules, the freed slot becomes **Held** instead of Open **in the same
+   transaction** if someone is waiting, so nobody can book it in between.
+3. It is offered to the first in line (earliest `joinedAt`) for **15 minutes**. Patients who cannot book it (blocked, overlapping
+   visit, inactive account) are skipped but keep their place.
+4. **Expiry is decided when accepting**: 14:59 works, exactly 15:00 is refused, whether or not the worker has run. Accepting
+   applies F2's rules and does entry → Accepted, slot Held → Booked and the appointment insert in one transaction.
+5. A declined or unanswered offer leaves the line (the patient may rejoin at the back) and the slot passes to the next patient.
+6. With nobody left, or if the slot starts within 15 minutes, the slot reopens.
+7. Doctor removes a day: its waitlist is closed and the patients are told. Doctor removes a weekly schedule: patients who were
+   offered a deleted slot return to their place in line.
+
+**`HeldUntil`** later than now = offered to one patient; now or earlier = waiting to be offered or passed on. Offers are a
+compare-and-swap on this value, so two workers cannot offer one slot twice. `WaitlistHoldWorker` runs every 30 seconds, so an
+unanswered slot passes on up to 30 seconds after the hold ends; it also recovers slots left Held if the app stopped.
+
+**Flow:** `AppointmentService.CancelAsync` → `AppointmentRepository` (transaction: Held) → `WaitlistService.AllocateFreedSlotAsync`
+→ `WaitlistRepository.OfferAsync` → notification → `WaitlistController.Accept` → `WaitlistRepository.AcceptAsync`.
+
+**MongoDB collection:** `waitlistEntries`. Run `database/setup-database.js` again to add its validator; the app creates the indexes.
+
+**Tests:** `Services/WaitlistServiceTests`, `Repositories/WaitlistRepositoryTests`, `Controllers/WaitlistControllerTests`.
+
+### Test cases (manual)
+
+| # | Steps | Expected |
+|---|---|---|
+| W1 | As a patient, open a doctor's slots on a day where every slot is taken by others | **Fully booked – join the waitlist** under that day; not shown on days with an open slot |
+| W2 | Join; join again | Listed in **My waitlist** with place in line; second time "already on the waitlist" |
+| W3 | Another patient cancels their booking that day | Slot "On hold" for others; first in line is notified and sees "A slot is held for you until …" |
+| W4 | Accept within 15 minutes | Booked; listed in My appointments |
+| W5 | Let 15 minutes pass, then accept | Refused as expired; the next patient gets the offer within about 30 seconds |
+| W6 | Decline with nobody else waiting | The slot is open again |
+| W7 | Post another patient's entry id to `/Waitlist/Accept` | 403 |
+| W8 | As doctor, receptionist, pharmacist or admin open `/Waitlist` | Access denied; no **My waitlist** link |
+| W9 | The doctor removes the day while patients wait | Entries Closed; patients get "Waitlist closed" |
 
 ## F10 – Queue & Token Management implementation notes
 

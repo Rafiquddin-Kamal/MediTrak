@@ -17,6 +17,7 @@ public class ScheduleChangeServiceTests
     private readonly IAppointmentRepository _appointments = Substitute.For<IAppointmentRepository>();
     private readonly IAvailabilityTemplateRepository _templates = Substitute.For<IAvailabilityTemplateRepository>();
     private readonly INotificationService _notifications = Substitute.For<INotificationService>();
+    private readonly IWaitlistService _waitlist = Substitute.For<IWaitlistService>();
     private readonly ScheduleChangeService _service;
 
     // 12 March in Dhaka runs from 11 March 18:00 UTC to 12 March 18:00 UTC.
@@ -26,7 +27,7 @@ public class ScheduleChangeServiceTests
 
     public ScheduleChangeServiceTests()
     {
-        _service = new ScheduleChangeService(_slots, _appointments, _templates, _notifications,
+        _service = new ScheduleChangeService(_slots, _appointments, _templates, _notifications, _waitlist,
             new ClinicTime("Asia/Dhaka"), new FixedClock(Sample.Now), NullLogger<ScheduleChangeService>.Instance);
         _appointments.CancelAndReleaseSlotAsync(default!, default!, default, default).ReturnsForAnyArgs(CancelWriteResult.Cancelled);
         _appointments.GetActiveForDoctorAsync(default!, default, default).ReturnsForAnyArgs([]);
@@ -56,6 +57,7 @@ public class ScheduleChangeServiceTests
         Assert.Equal(2, result.CancelledCount);
         Assert.Equal(5, result.ClosedSlotCount);
         Assert.Contains("Thursday, 12 Mar 2026", result.Message);
+        await _waitlist.Received(1).CloseDayAsync(Sample.DoctorId, "2026-03-12", Arg.Any<string>());   // F5
         await _appointments.Received(1).CancelAndReleaseSlotAsync(first,
             Arg.Is<string>(r => r.Contains("Dr. One") && r.Contains("Thursday, 12 Mar 2026")), SlotRelease.Block, Sample.Now);
         await _appointments.Received(1).CancelAndReleaseSlotAsync(second, Arg.Any<string>(), SlotRelease.Block, Sample.Now);
@@ -197,6 +199,7 @@ public class ScheduleChangeServiceTests
         Assert.Equal(7, result.ClosedSlotCount);
         Assert.Equal(1, result.CancelledCount);
         await _templates.Received(1).DeleteAsync(TemplateId, Sample.DoctorId);
+        await _waitlist.Received(1).ReturnRemovedOffersAsync(Sample.DoctorId);   // F5
         await _appointments.Received(1).CancelAndReleaseSlotAsync(booking,
             Arg.Is<string>(r => r.Contains("Thursday 09:00–13:00")), SlotRelease.Delete, Sample.Now);
         await _notifications.Received(1).SendAsync(Sample.PatientId, NotificationCategory.Appointment, AppointmentNotices.CancelledTitle,

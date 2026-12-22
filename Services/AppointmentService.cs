@@ -28,6 +28,8 @@ public sealed class AppointmentService : IAppointmentService
     private readonly ISlotRepository _slots;
     private readonly IAppointmentRepository _appointments;
     private readonly INotificationService _notifications;
+    private readonly BookingRules _rules;
+    private readonly IWaitlistService _waitlist;
     private readonly ClinicTime _clinicTime;
     private readonly TimeProvider _clock;
     private readonly ILogger<AppointmentService> _logger;
@@ -40,6 +42,8 @@ public sealed class AppointmentService : IAppointmentService
         ISlotRepository slots,
         IAppointmentRepository appointments,
         INotificationService notifications,
+        BookingRules rules,
+        IWaitlistService waitlist,
         ClinicTime clinicTime,
         TimeProvider clock,
         ILogger<AppointmentService> logger)
@@ -51,6 +55,8 @@ public sealed class AppointmentService : IAppointmentService
         _slots = slots;
         _appointments = appointments;
         _notifications = notifications;
+        _rules = rules;
+        _waitlist = waitlist;
         _clinicTime = clinicTime;
         _clock = clock;
         _logger = logger;
@@ -166,47 +172,11 @@ public sealed class AppointmentService : IAppointmentService
         if (slot.Status != SlotStatus.Open)
             return Fail<Appointment>(AppointmentOutcome.SlotUnavailable, "This slot is no longer available. Please choose another time.");
 
-        // Rule 2: the doctor.
-        var doctor = await GetBookableDoctorAsync(slot.DoctorId);
+        // Rules 2–5: shared with F5, see BookingRules.
+        var doctor = await _rules.CheckAsync(actor, patient, slot, now);
         if (!doctor.Succeeded)
             return Fail<Appointment>(doctor.Outcome, doctor.Message!);
-
-        // Rule 3: the booking block (set by F3).
-        var profile = await _patients.GetByUserIdAsync(patient.Id!);
-        if (profile?.BlockedUntil is { } blockedUntil && blockedUntil > now)
-            return Fail<Appointment>(AppointmentOutcome.PatientBlocked,
-                $"Booking is blocked until {_clinicTime.Format(blockedUntil)} because of missed or late-cancelled appointments.");
-
-        // Rules 4 and 5: friendly checks first; the unique index repeats rule 4 inside the transaction.
-        var clinicDate = Appointment.ToClinicDate(_clinicTime.ToLocal(slot.StartUtc));
-        if (await _appointments.HasActiveOnDayAsync(patient.Id!, slot.DoctorId, clinicDate))
-            return Fail<Appointment>(AppointmentOutcome.AlreadyBookedThatDay,
-                $"{Who(actor)} already {(actor.Role == Role.Patient ? "have" : "has")} an appointment with {doctor.Value!.Name} on {_clinicTime.FormatDate(slot.StartUtc)}. Only one booking per doctor per day is allowed.");
-        if (await _appointments.HasActiveOverlapAsync(patient.Id!, slot.StartUtc, slot.EndUtc))
-            return Fail<Appointment>(AppointmentOutcome.OverlappingBooking,
-                $"{Who(actor)} already {(actor.Role == Role.Patient ? "have" : "has")} another appointment at this time.");
-
-        var hospital = await _hospitals.GetByIdAsync(slot.HospitalId);
-        var appointment = new Appointment
-        {
-            Id = ObjectId.GenerateNewId().ToString(),
-            SlotId = slot.Id!,
-            PatientId = patient.Id!,
-            PatientName = patient.Name,
-            DoctorId = slot.DoctorId,
-            DoctorName = doctor.Value!.Name,
-            HospitalId = slot.HospitalId,
-            HospitalName = hospital?.Name ?? "Hospital",
-            StartUtc = slot.StartUtc,
-            EndUtc = slot.EndUtc,
-            ClinicDate = clinicDate,
-            Status = AppointmentStatus.Booked,
-            IsActive = true,
-            BookedByUserId = actor.Id,
-            BookedByRole = actor.Role,
-            RescheduleCount = 0,
-            CreatedAt = now
-        };
+        var appointment = await _rules.CreateAppointmentAsync(actor, patient, doctor.Value!, slot, now);
 
         // Rule 6: reserve the slot and save the appointment together.
         var written = await _appointments.BookAsync(appointment, now);
@@ -271,6 +241,7 @@ public sealed class AppointmentService : IAppointmentService
         appointment.UpdatedAt = now;
         if (late) await NotifyIfBlockedAsync(appointment.PatientId, now);
         await NotifyCancellationAsync(appointment, reason);
+        await _waitlist.AllocateFreedSlotAsync(appointment.SlotId);   // F5
         return AppointmentResult<Appointment>.Ok(appointment);
     }
 
@@ -340,6 +311,7 @@ public sealed class AppointmentService : IAppointmentService
         appointment.RescheduleCount++;
         appointment.UpdatedAt = now;
         await NotifyRescheduledAsync(appointment);
+        await _waitlist.AllocateFreedSlotAsync(previous.SlotId);   // F5
         return AppointmentResult<Appointment>.Ok(appointment);
     }
 
@@ -358,7 +330,7 @@ public sealed class AppointmentService : IAppointmentService
     private async Task NotifyCancellationAsync(Appointment appointment, string reason)
     {
         await TryNotifyAppointmentPartyAsync(appointment.PatientId, AppointmentNotices.CancelledTitle,
-            $"Your appointment with {appointment.DoctorName} on {_clinicTime.Format(appointment.StartUtc)} has been cancelled. {reason} The released slot is available for booking.",
+            $"Your appointment with {appointment.DoctorName} on {_clinicTime.Format(appointment.StartUtc)} has been cancelled. {reason}",
             "/Appointment/Book", appointment.Id);
         await TryNotifyAppointmentPartyAsync(appointment.DoctorId, "Appointment cancelled",
             $"{appointment.PatientName}'s appointment on {_clinicTime.Format(appointment.StartUtc)} was cancelled.",
@@ -406,25 +378,11 @@ public sealed class AppointmentService : IAppointmentService
 
     private static bool CanBook(RecordActor actor) => actor.Role is Role.Patient or Role.Receptionist;
 
-    private static string Who(RecordActor actor) => actor.Role == Role.Patient ? "You" : "This patient";
-
     private static AppointmentResult<T> Fail<T>(AppointmentOutcome outcome, string message) =>
         AppointmentResult<T>.Fail(outcome, message);
 
-    private async Task<AppointmentResult<BookableDoctor>> GetBookableDoctorAsync(string doctorId)
-    {
-        if (!ObjectId.TryParse(doctorId, out _))
-            return Fail<BookableDoctor>(AppointmentOutcome.NotFound, "Doctor not found.");
-
-        var user = await _users.GetByIdAsync(doctorId);
-        var profile = await _doctors.GetByUserIdAsync(doctorId);
-        if (user is null || user.Role != Role.Doctor || profile is null)
-            return Fail<BookableDoctor>(AppointmentOutcome.NotFound, "Doctor not found.");
-        if (!user.IsActive || profile.VerificationStatus != DoctorVerificationStatus.Approved)
-            return Fail<BookableDoctor>(AppointmentOutcome.DoctorNotApproved, $"{user.Name} is not accepting bookings at the moment.");
-
-        return AppointmentResult<BookableDoctor>.Ok(new BookableDoctor(user.Id!, user.Name, profile.Specialty, profile.ConsultationFee));
-    }
+    private Task<AppointmentResult<BookableDoctor>> GetBookableDoctorAsync(string doctorId) =>
+        _rules.GetBookableDoctorAsync(doctorId);
 
     private async Task<Dictionary<string, string>> HospitalNamesAsync() =>
         (await _hospitals.GetActiveAsync()).Where(h => h.Id is not null).ToDictionary(h => h.Id!, h => h.Name);

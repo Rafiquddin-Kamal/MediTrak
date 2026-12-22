@@ -1,0 +1,101 @@
+@model WaitlistViewModel
+@{
+    ViewData["Title"] = "My waitlist";
+}
+<section class="page-heading">
+    <div>
+        <span class="eyebrow">YOUR VISITS</span>
+        <h1>My waitlist</h1>
+        <p class="text-muted">When a slot is freed it is held for the first patient in line for 15 minutes. Times are in clinic time (Asia/Dhaka).</p>
+    </div>
+    <a asp-controller="Appointment" asp-action="Book" class="btn btn-primary">＋ Book appointment</a>
+</section>
+
+<partial name="_StatusMessage" />
+@if (TempData["BookingError"] is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+
+@foreach (var offer in Model.Offers)
+{
+    <div class="alert alert-warning" role="status">
+        <h2 class="h5">A slot is held for you until @offer.HeldUntil</h2>
+        <p class="mb-3"><strong>@offer.DoctorName</strong> · @offer.OfferTime · @offer.HospitalName</p>
+        <div class="d-flex flex-wrap gap-2">
+            <form asp-action="Accept" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@offer.Id" />
+                <button type="submit" class="btn btn-primary">Accept and book</button>
+            </form>
+            <form asp-action="Leave" method="post" data-confirm="Decline this slot? It goes to the next patient and you leave this waitlist.">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@offer.Id" />
+                <button type="submit" class="btn btn-outline-secondary">Decline</button>
+            </form>
+        </div>
+    </div>
+}
+
+<div class="dashboard-card mb-4">
+    <div class="section-heading">
+        <div><h2>Waiting</h2><p>You will get a notification when it is your turn.</p></div>
+        <span class="count-pill">@Model.Waiting.Count waiting</span>
+    </div>
+    @if (Model.Waiting.Count == 0)
+    {
+        <div class="empty-state">
+            <div class="empty-state-icon">◷</div>
+            <h3>You are not waiting for a slot</h3>
+            <p>When a doctor is fully booked on a day, you can join the waitlist from their time slots.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table availability-table align-middle">
+                <thead><tr><th>Doctor</th><th>Day</th><th>Place in line</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Waiting)
+                {
+                    <tr>
+                        <td><strong>@row.DoctorName</strong></td>
+                        <td>@row.DayLabel</td>
+                        <td>@(row.Position?.ToString() ?? "–")</td>
+                        <td class="text-end">
+                            <form asp-action="Leave" method="post" data-confirm="Leave this waitlist?">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@row.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Leave</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (Model.Past.Count > 0)
+{
+    <div class="dashboard-card">
+        <div class="section-heading"><div><h2>Earlier</h2><p>Answered, expired and closed entries.</p></div></div>
+        <div class="table-responsive">
+            <table class="table availability-table align-middle">
+                <thead><tr><th>Doctor</th><th>Day</th><th>Offered slot</th><th>Result</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Past)
+                {
+                    <tr>
+                        <td>@row.DoctorName</td>
+                        <td>@row.DayLabel</td>
+                        <td>@(row.OfferTime ?? "–")</td>
+                        <td><span class="status-pill @(row.Status == "Accepted" ? "status-active" : "status-inactive")">@row.Status</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

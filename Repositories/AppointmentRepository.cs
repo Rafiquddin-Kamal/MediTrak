@@ -17,6 +17,7 @@ public sealed class AppointmentRepository : IAppointmentRepository
     private readonly IMongoCollection<Appointment> _appointments;
     private readonly IMongoCollection<Slot> _slots;
     private readonly IMongoCollection<PatientProfile> _patientProfiles;
+    private readonly IMongoCollection<WaitlistEntry> _waitlist;
 
     public AppointmentRepository(MongoDbContext context)
     {
@@ -24,6 +25,7 @@ public sealed class AppointmentRepository : IAppointmentRepository
         _appointments = context.Appointments;
         _slots = context.Slots;
         _patientProfiles = context.PatientProfiles;
+        _waitlist = context.WaitlistEntries;
     }
 
     public async Task<Appointment?> GetByIdAsync(string id) =>
@@ -118,10 +120,12 @@ public sealed class AppointmentRepository : IAppointmentRepository
                 }
                 else
                 {
-                    var nextStatus = release == SlotRelease.Open ? SlotStatus.Open : SlotStatus.Blocked;
+                    var (nextStatus, heldUntil) = release == SlotRelease.Open
+                        ? await StatusAfterReleaseAsync(s, appointment.DoctorId, appointment.ClinicDate, appointment.StartUtc, nowUtc, ct).ConfigureAwait(false)
+                        : (SlotStatus.Blocked, (DateTime?)null);
                     var released = await _slots.UpdateOneAsync(s,
                         x => x.Id == appointment.SlotId && x.Status == SlotStatus.Booked && x.AppointmentId == appointment.Id,
-                        Builders<Slot>.Update.Set(x => x.Status, nextStatus).Set(x => x.AppointmentId, null).Set(x => x.HeldUntil, null),
+                        Builders<Slot>.Update.Set(x => x.Status, nextStatus).Set(x => x.AppointmentId, null).Set(x => x.HeldUntil, heldUntil),
                         cancellationToken: ct).ConfigureAwait(false);
                     if (released.ModifiedCount != 1) throw new SlotReleaseFailedException();
                 }
@@ -154,6 +158,10 @@ public sealed class AppointmentRepository : IAppointmentRepository
             using var session = await _client.StartSessionAsync().ConfigureAwait(false);
             return await session.WithTransactionAsync(async (s, ct) =>
             {
+                // The caller's object already carries the replacement's details; the stored one still describes the old slot.
+                var original = await _appointments.Find(s, a => a.Id == appointment.Id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+                if (original is null) return RescheduleWriteResult.AlreadyInactive;
+
                 var update = Builders<Appointment>.Update
                     .Set(a => a.SlotId, replacement.Id!)
                     .Set(a => a.DoctorId, replacement.DoctorId)
@@ -182,9 +190,11 @@ public sealed class AppointmentRepository : IAppointmentRepository
                     cancellationToken: ct).ConfigureAwait(false);
                 if (reserved.ModifiedCount != 1) throw new SlotTakenException();
 
+                var (nextStatus, heldUntil) = await StatusAfterReleaseAsync(
+                    s, original.DoctorId, original.ClinicDate, original.StartUtc, nowUtc, ct).ConfigureAwait(false);
                 var released = await _slots.UpdateOneAsync(s,
                     x => x.Id == appointment.SlotId && x.Status == SlotStatus.Booked && x.AppointmentId == appointment.Id,
-                    Builders<Slot>.Update.Set(x => x.Status, SlotStatus.Open).Set(x => x.AppointmentId, null).Set(x => x.HeldUntil, null),
+                    Builders<Slot>.Update.Set(x => x.Status, nextStatus).Set(x => x.AppointmentId, null).Set(x => x.HeldUntil, heldUntil),
                     cancellationToken: ct).ConfigureAwait(false);
                 if (released.ModifiedCount != 1) throw new SlotReleaseFailedException();
                 return RescheduleWriteResult.Rescheduled;
@@ -196,6 +206,20 @@ public sealed class AppointmentRepository : IAppointmentRepository
         { return RescheduleWriteResult.DuplicateDay; }
         catch (MongoCommandException ex) when (ex.Code == IllegalOperationCode) { return RescheduleWriteResult.TransactionsUnsupported; }
         catch (NotSupportedException) { return RescheduleWriteResult.TransactionsUnsupported; }
+    }
+
+    /// <summary>
+    /// F5: a freed slot goes straight to Held when someone is waiting for that doctor and day, so nobody can book it
+    /// before it is offered. HeldUntil = now means "not offered yet": WaitlistService offers it right after the commit,
+    /// or its worker does if the app stops in between.
+    /// </summary>
+    private async Task<(SlotStatus Status, DateTime? HeldUntil)> StatusAfterReleaseAsync(IClientSessionHandle session,
+        string doctorId, string clinicDate, DateTime startUtc, DateTime nowUtc, CancellationToken ct)
+    {
+        var hold = WaitlistEntry.CanBeOffered(startUtc, nowUtc) &&
+            await _waitlist.Find(session, e => e.DoctorId == doctorId && e.ClinicDate == clinicDate && e.Status == WaitlistStatus.Waiting)
+                .AnyAsync(ct).ConfigureAwait(false);
+        return hold ? (SlotStatus.Held, nowUtc) : (SlotStatus.Open, null);
     }
 
     public Task<bool> HasActiveOnDayAsync(string patientId, string doctorId, string clinicDate) =>

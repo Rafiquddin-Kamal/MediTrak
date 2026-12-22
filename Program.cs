@@ -29,6 +29,7 @@ builder.Services.AddScoped<IAvailabilityTemplateRepository, AvailabilityTemplate
 builder.Services.AddScoped<ISlotRepository, SlotRepository>();
 builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 builder.Services.AddScoped<IQueueRepository, QueueRepository>();
+builder.Services.AddScoped<IWaitlistRepository, WaitlistRepository>();
 
 // ---------- Business logic ----------
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -40,12 +41,17 @@ builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
 builder.Services.AddScoped<IAvailabilityManagementService, AvailabilityManagementService>();
 
 // F2 – Online Appointment Booking
+builder.Services.AddScoped<BookingRules>();   // F2 rules shared with F5
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 builder.Services.AddScoped<IDoctorSearchService, DoctorSearchService>();   // F4: books through IAppointmentService
 builder.Services.AddScoped<IScheduleChangeService, ScheduleChangeService>();
 builder.Services.AddScoped<IQueueService, QueueService>();
 builder.Services.AddScoped<IVisitStatusService, VisitStatusService>();
 builder.Services.AddHostedService<NoShowWorker>();
+
+// F5 – Waitlist & Auto Slot Allocation
+builder.Services.AddScoped<IWaitlistService, WaitlistService>();
+builder.Services.AddHostedService<WaitlistHoldWorker>();
 
 // F8 – Patient Health Record & Medical History
 builder.Services.AddSingleton(TimeProvider.System);   // injectable clock, so the 24-hour rule can be unit-tested

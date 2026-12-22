@@ -61,6 +61,7 @@ public sealed class ScheduleChangeService : IScheduleChangeService
     private readonly IAppointmentRepository _appointments;
     private readonly IAvailabilityTemplateRepository _templates;
     private readonly INotificationService _notifications;
+    private readonly IWaitlistService _waitlist;
     private readonly ClinicTime _clinicTime;
     private readonly TimeProvider _clock;
     private readonly ILogger<ScheduleChangeService> _logger;
@@ -70,6 +71,7 @@ public sealed class ScheduleChangeService : IScheduleChangeService
         IAppointmentRepository appointments,
         IAvailabilityTemplateRepository templates,
         INotificationService notifications,
+        IWaitlistService waitlist,
         ClinicTime clinicTime,
         TimeProvider clock,
         ILogger<ScheduleChangeService> logger)
@@ -78,6 +80,7 @@ public sealed class ScheduleChangeService : IScheduleChangeService
         _appointments = appointments;
         _templates = templates;
         _notifications = notifications;
+        _waitlist = waitlist;
         _clinicTime = clinicTime;
         _clock = clock;
         _logger = logger;
@@ -126,6 +129,7 @@ public sealed class ScheduleChangeService : IScheduleChangeService
         // 2. Cancel the bookings already made, each together with its slot.
         var booked = await _appointments.GetActiveForDoctorAsync(actor.Id, fromUtc, dayEndUtc);
         var reason = $"{actor.Name} removed {label} from their schedule.";
+        await _waitlist.CloseDayAsync(actor.Id, date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), reason);   // F5
         var (cancelled, failure) = await CancelAllAsync(booked, reason, SlotRelease.Block, now);
         if (failure is not null)
             return failure with { ClosedSlotCount = closed };
@@ -154,6 +158,7 @@ public sealed class ScheduleChangeService : IScheduleChangeService
         // 1. Delete the template, so it is never generated again, and its free future slots.
         await _templates.DeleteAsync(templateId, actor.Id);
         var closed = (int)await _slots.DeleteUnbookedFromTemplateAsync(templateId, now);
+        await _waitlist.ReturnRemovedOffersAsync(actor.Id);   // F5: held slots were deleted too
 
         // 2. What is left in the future is booked: cancel those bookings and delete their slots.
         var remaining = await _slots.GetFromTemplateAsync(templateId, now);

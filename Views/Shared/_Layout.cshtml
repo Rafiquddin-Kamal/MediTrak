@@ -46,6 +46,9 @@
                     <a class="sidebar-link @AppointmentLink("Mine")" asp-controller="Appointment" asp-action="Mine">
                         <span class="nav-symbol">▦</span><span>My appointments</span>
                     </a>
+                    <a class="sidebar-link @(currentController == "Waitlist" ? "active" : "")" asp-controller="Waitlist" asp-action="Index">
+                        <span class="nav-symbol">⧗</span><span>My waitlist</span>
+                    </a>
                     <a class="sidebar-link @(currentController == "Queue" ? "active" : "")" asp-controller="Queue" asp-action="Mine">
                         <span class="nav-symbol">◷</span><span>Today's queue token</span>
                     </a>

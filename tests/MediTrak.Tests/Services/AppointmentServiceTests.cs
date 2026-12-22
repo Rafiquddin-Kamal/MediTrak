@@ -24,6 +24,7 @@ public class AppointmentServiceTests
     private readonly ISlotRepository _slots = Substitute.For<ISlotRepository>();
     private readonly IAppointmentRepository _appointments = Substitute.For<IAppointmentRepository>();
     private readonly INotificationService _notifications = Substitute.For<INotificationService>();
+    private readonly IWaitlistService _waitlist = Substitute.For<IWaitlistService>();
     private readonly FixedClock _clock = new(Sample.Now);
     private readonly AppointmentService _service;
     private Appointment? _saved;
@@ -31,6 +32,7 @@ public class AppointmentServiceTests
     public AppointmentServiceTests()
     {
         _service = new AppointmentService(_users, _doctors, _patients, _hospitals, _slots, _appointments, _notifications,
+            new BookingRules(_users, _doctors, _patients, _hospitals, _appointments, new ClinicTime("Asia/Dhaka")), _waitlist,
             new ClinicTime("Asia/Dhaka"), _clock, NullLogger<AppointmentService>.Instance);
 
         _users.GetByIdAsync(Sample.PatientId).Returns(Sample.PatientUser());
@@ -517,6 +519,7 @@ public class AppointmentServiceTests
         _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
         _slots.GetByIdAsync(replacementId).Returns(replacement);
         _appointments.RescheduleAsync(Arg.Any<Appointment>(), replacement, Sample.Now).Returns(RescheduleWriteResult.Rescheduled);
+        var oldSlotId = appointment.SlotId;
 
         var result = await _service.RescheduleAsync(Sample.Patient, appointment.Id!, replacementId);
 
@@ -524,6 +527,7 @@ public class AppointmentServiceTests
         Assert.Equal(replacementId, appointment.SlotId);
         Assert.Equal(replacement.StartUtc, appointment.StartUtc);
         Assert.Equal(1, appointment.RescheduleCount);
+        await _waitlist.Received(1).AllocateFreedSlotAsync(oldSlotId);   // F5
         await _appointments.Received(1).RescheduleAsync(Arg.Is<Appointment>(a => a.Id == appointment.Id && a.ClinicDate == "2026-03-10"), replacement, Sample.Now);
         await _notifications.Received(1).SendAsync(Sample.PatientId, NotificationCategory.Appointment,
             "Appointment rescheduled", Arg.Any<string>(), "/Appointment/Mine");
@@ -610,6 +614,7 @@ public class AppointmentServiceTests
         Assert.True(result.Succeeded, result.Message);
         await _appointments.Received(1).CancelAndReleaseSlotAsync(appointment,
             $"Cancelled by receptionist {Receptionist.Name}.", SlotRelease.Open, Sample.Now, true, false);
+        await _waitlist.Received(1).AllocateFreedSlotAsync(appointment.SlotId);   // F5
     }
 
     [Fact]

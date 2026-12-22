@@ -108,7 +108,8 @@ public class AppointmentController : Controller
             .OrderBy(g => g.Key)
             .Select(g => new SlotDayGroup(
                 g.Key.ToString("dddd, dd MMM yyyy", CultureInfo.InvariantCulture),
-                g.Select(s => new SlotItem(s.SlotId, TimeRange(s.StartUtc, s.EndUtc), s.HospitalName, s.Availability)).ToList()))
+                g.Select(s => new SlotItem(s.SlotId, TimeRange(s.StartUtc, s.EndUtc), s.HospitalName, s.Availability)).ToList(),
+                Appointment.ToClinicDate(g.Key)))
             .ToList();
 
         return View(new SlotPickerViewModel

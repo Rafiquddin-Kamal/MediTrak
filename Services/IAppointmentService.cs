@@ -22,7 +22,11 @@ public enum AppointmentOutcome
     /// <summary>The database cannot run the booking transaction (standalone MongoDB, not a replica set).</summary>
     DatabaseUnavailable,
     TooLateToChange,
-    RescheduleLimitReached
+    RescheduleLimitReached,
+    /// <summary>F5: the patient is already waiting for this doctor and day.</summary>
+    AlreadyOnWaitlist,
+    /// <summary>F5: the 15-minute hold ended before the offer was accepted.</summary>
+    OfferExpired
 }
 
 /// <summary>Result of an appointment operation: expected failures are returned, not thrown (same shape as RecordResult).</summary>
