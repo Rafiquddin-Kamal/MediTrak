@@ -7,7 +7,7 @@ prescribe, and pharmacists fill the prescriptions, across a small network of hos
 ([Windows](#windows) · [macOS](#macos)) · [2. Connect to MongoDB](#2-connect-to-the-mongodb-cluster) · [3. Run](#3-run) ·
 [4. Tests](#4-unit-tests) · [5. Instructions for AI agents](#5-instructions-for-ai-agents) ·
 [Project structure](#folder-structure-and-mvc-mapping) · [F8 reference](#f8--patient-health-record--medical-history) ·
-[F2 reference](#f2--online-appointment-booking) · [Next: F10 plan](#next-feature--f10-queue--token-management)
+[F2 reference](#f2--online-appointment-booking) · [F4 reference](#f4--smart-doctor-search--earliest-slot-finder) · [Next: F10 plan](#next-feature--f10-queue--token-management)
 
 ## The 20 features
 
@@ -63,7 +63,7 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 | F1 | Doctor Availability Scheduling | Weekly templates (day, hours, slot length, breaks) per hospital generate bookable slots; overlapping times across hospitals are rejected. | 1 | **Done** |
 | F2 | Online Appointment Booking | Slot reserved in a transaction, so no double booking; at most one active booking per patient per doctor per day; patients blocked by F3 cannot book. | 1 | **Done** |
 | F3 | Cancellation, Rescheduling & No-Show Policy | No changes within 2 h of the start; cancellation within 24 h (but outside 2 h) is late; at most 2 reschedules; 3 no-shows or late cancellations in 30 days block booking for 7 days. | 2 | **Implemented** |
-| F4 | Smart Doctor Search & Earliest-Slot Finder | Filter by specialty, hospital, fee and date; show only verified doctors who are not on leave and have open slots; rank by earliest slot, then rating; one-click "book earliest available". | 2 | Not started |
+| F4 | Smart Doctor Search & Earliest-Slot Finder | Filter by specialty, hospital, fee and date; show only verified doctors who are not on leave and have open slots; rank by earliest slot, then rating; one-click "book earliest available". | 2 | **Implemented; pending browser check** |
 | F5 | Waitlist & Auto Slot Allocation | A freed slot is offered to the first in line with a 15-minute hold, then passes to the next; accepting books the slot. | 3 | Not started |
 | F6 | Doctor Credential Verification | Pending → Approved / Rejected (with reason) / Suspended; only Approved doctors can publish slots; an expired licence auto-suspends the doctor and flags upcoming appointments. | 3 | Not started |
 | F7 | Doctor Leave & Bulk Rescheduling | Leave flags affected appointments, notifies patients, and offers the 3 nearest alternatives or cancellation; unresolved after 24 h → escalated to Admin. | 4 | Not started |
@@ -474,6 +474,7 @@ Collection and class names are suggestions from the team's class diagram.
 | F12 | Does a doctor need consent before the first visit? Is there an emergency override? |
 | F9 | Who collects samples and uploads results (there is no lab role)? Which file size limit? |
 | F10 | How is the estimated wait calculated? Who may mark an emergency? |
+| F4 | Resolved with team defaults: patients only; maximum fee only (inclusive); date = one exact Dhaka day; a slot taken at booking is reported, never replaced; no demo ratings; specialty = the profile's free-text `Specialty`. |
 | F18 | Can the doctor acknowledge every severity, or are the worst ones blocked outright? |
 | F15 | Who sets the low-stock threshold, and is it per medicine or per pharmacy? |
 
@@ -501,6 +502,7 @@ Controllers/            C – thin: check role and input, call a service, return
   HealthRecordController.cs F8: patient search, record, visits, medical history
   AvailabilityController.cs F1: weekly schedules, slot generation; F2: remove a day or a weekly schedule
   AppointmentController.cs  F2: choose patient / doctor / slot, book, my appointments, doctor schedule
+  DoctorSearchController.cs F4: filter doctors, earliest slot, "book earliest"
   DoctorManagementController.cs, NotificationController.cs
 Models/                 M – MongoDB documents
   User.cs, Role.cs
@@ -509,6 +511,7 @@ Models/                 M – MongoDB documents
   ClinicalCodes.cs                   ICD-10 validation shared by forms and services
   AvailabilityTemplate.cs, Slot.cs   F1 weekly schedule and bookable slot
   Appointment.cs, AppointmentStatus.cs  F2 booking (all F11 statuses defined)
+  DoctorSearch.cs                    F4 search criteria and results (not stored)
   Hospital, Department, Pharmacy, DoctorProfile, PatientProfile, Notification
   ViewModels/                        LoginViewModel, HealthRecordViewModels, AvailabilityViewModels, AppointmentViewModels, ...
 Views/                  V – Razor + Bootstrap, no business rules
@@ -524,6 +527,7 @@ Services/               M – business rules
   RecordAccessPolicy        who may see a record (replaced by F12 consent later)
   AvailabilityService, AvailabilityManagementService   F1 rules
   AppointmentService        every F2 rule (open future slot, approved doctor, block, one per doctor per day, overlaps)
+  DoctorSearchService       every F4 rule (filters, approved + open slot only, ranking, book earliest via F2)
   ScheduleChangeService     doctor removes a day / weekly schedule: close slots, cancel bookings, notify patients
   ProfileService, AdminDoctorService, NotificationService
 Repositories/           M – every MongoDB query (User, Encounter, MedicalHistory, Slot, Appointment, ...)
@@ -535,7 +539,8 @@ Data/
   AppointmentIndexes.cs     names of the F2 unique indexes
 Infrastructure/         ClinicTime (UTC ↔ Asia/Dhaka), ClaimsPrincipal → RecordActor
 Settings/MongoDbSettings.cs
-wwwroot/js/             app.js (theme, menu), login.js, health-record.js, appointments.js (F2 confirm / no double click)
+wwwroot/js/             app.js (theme, menu), login.js, health-record.js, appointments.js (F2 confirm / no double click),
+                        doctor-search.js (F4: tidy filter URL, no double click)
 ```
 
 Request flow (F8, saving a visit): `VisitForm.cshtml` → `HealthRecordController.NewVisit` (validates the
@@ -705,6 +710,75 @@ B11–B16 were run the same way (53 checks passed).
 | Is the doctor notified of every booking? | Yes, in-app |
 | Should only doctors a patient booked see their health record? | Not yet: any doctor can (F8 policy); F12 could restrict it |
 | When a doctor removes a day, are patients told by email/SMS too? | In-app notice only (F10 adds other channels) |
+
+## F4 – Smart Doctor Search & Earliest-Slot Finder
+
+**Status: implemented; pending browser check.** Every rule in F4's row and build notes is enforced in `DoctorSearchService`
+and tested. Checked end to end over HTTP against a throw-away local database (S1–S12, 32 checks passed). Still to do by
+the team: look at the page in a browser, and book successfully on a replica set (the local check server was standalone,
+so S9 could only confirm the "needs a replica set" refusal).
+
+**Depends on:** F1 (slots), F2 (`AppointmentService.BookAsync` does the actual booking, with every F2/F3 rule). Uses F6's
+`verificationStatus` (already on `DoctorProfile`), F13's `ratingAverage` / `ratingCount` (0 until F13), and will use F7's leave.
+
+**Who can do what**
+
+| Role | Can |
+|---|---|
+| Patient | **Find a doctor** in the sidebar: filter, see each doctor's earliest open slot, book it in one click, or open all their times |
+| Doctor, Receptionist, Pharmacist, Admin | No access (receptionists keep F2's **Book for a patient**) |
+
+**Business rules** (all in `DoctorSearchService`):
+1. Patients only.
+2. Filters are optional and combined: **specialty** (exact, ignoring case), **hospital** (where the slot is: a doctor may
+   work at several), **maximum fee** (inclusive; 0 allowed, negative refused) and **date** (one Asia/Dhaka day, from today to
+   the end of the 14-day booking window; today is searched from now, the last day until the window ends). An unknown hospital
+   or a date outside the window gives a message, not an error page.
+3. Only doctors whose user account is active and whose profile is **Approved**, with at least one **Open** slot starting
+   **after now** that matches the filters, are shown. Held, Booked and Blocked slots do not count. Leave has no effect until F7
+   (marked in the service).
+4. **Ranking:** earliest open slot first; on a tie, rated doctors before unrated ones (`ratingCount = 0`), higher average
+   first; then name, so the order is stable.
+5. **Book earliest** posts the slot the patient saw and calls F2's `BookAsync`, so the transaction, the F3 block, one booking
+   per doctor per day and the overlap rule all apply. If the slot was taken or has started meanwhile, the patient is sent back
+   to the same search with "That earliest slot was just taken…" and the refreshed list; a different time is never booked
+   without asking. Other F2 refusals are shown as F2 words them.
+
+**Queries** (no new collection or index; F4 only reads):
+`DoctorProfileRepository.SearchApprovedAsync` (Approved, specialty with a case-insensitive collation, `fee ≤ max`),
+`GetApprovedSpecialtiesAsync` (distinct), and `SlotRepository.GetEarliestOpenPerDoctorAsync` – one aggregation
+`$match` (doctors, Open, range, hospital) → `$sort` by start → `$group` `$first` per doctor, using
+`ix_slots_doctor_status_startUtc`.
+
+**Request flow (search):** `DoctorSearch/Index.cshtml` (GET form, so a search can be bookmarked) →
+`DoctorSearchController.Index` → `DoctorSearchService.SearchAsync` → the two repositories → ranked cards.
+**Book earliest:** POST (antiforgery) → `DoctorSearchService.BookEarliestAsync` → `AppointmentService.BookAsync` →
+redirect to **My appointments**, or back to the same search with the reason.
+
+**Tests:** `Services/DoctorSearchServiceTests` (roles, each filter with its boundaries, Dhaka day vs UTC day, hidden doctors,
+ranking and ties, book earliest), `Controllers/DoctorSearchControllerTests` (roles, antiforgery, mapping, redirects keep the
+filters, 403), `Repositories/DoctorSearchRepositoryTests` (aggregation returns the earliest open slot per doctor, hospital and
+range boundaries, Approved-only profile search, fee boundary, case-insensitive specialty).
+
+### Test cases (manual)
+
+| # | Steps | Expected |
+|---|---|---|
+| S1 | Log in as patient → **Find a doctor** | The three demo doctors, earliest slot first, each with **Book earliest** and **See all times** |
+| S2 | Specialty **Cardiology** | Only Dr. Rafiq |
+| S3 | Maximum fee **1200**; then **-5** | Dr. Mushfiq (৳1,200) and Demo Doctor (৳1,000), not Dr. Rafiq (৳1,500); then "Enter a maximum fee of 0 or more." |
+| S4 | Date: yesterday; 15 days ahead; next Saturday | "cannot be in the past"; "up to 14 days ahead"; only Dr. Mushfiq, with a Saturday slot |
+| S5 | Hospital: MediTrak Demo Hospital; then `/DoctorSearch?HospitalId=not-an-id` | All three; then "Choose a hospital from the list." |
+| S6 | Specialty that no doctor has (edit the URL: `?Specialty=Dermatology`) | "No doctors with open slots match" with **Clear filters** |
+| S7 | In MongoDB set Dr. Rafiq's `doctorProfiles.verificationStatus` to `Suspended`, reload | Dr. Rafiq is not listed (set it back to `Approved` afterwards) |
+| S8 | Give two doctors slots at the same time and different `ratingAverage`/`ratingCount` | The higher-rated one is listed first; an unrated one last |
+| S9 | **Book earliest** on a doctor, confirm | Booked: redirected to My appointments with "Appointment booked…" (on a standalone MongoDB: the replica-set message) |
+| S10 | Open the results in two tabs; book a doctor's earliest slot in one, then **Book earliest** on the same doctor in the other | "That earliest slot was just taken…" and the list now shows the doctor's next slot |
+| S11 | Post to `/DoctorSearch/BookEarliest` without the antiforgery token | 400 |
+| S12 | As doctor, receptionist, admin or pharmacist open `/DoctorSearch` | Access denied; no **Find a doctor** link in their sidebar |
+
+S1–S7 and S9–S12 were run over HTTP against a throw-away database on a local standalone MongoDB (32 checks passed); S8 is
+covered by the service tests.
 
 ## F10 – Queue & Token Management implementation notes
 

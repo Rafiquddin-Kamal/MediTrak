@@ -12,6 +12,13 @@ public interface ISlotRepository
     /// <summary>F2: the doctor's Open slots that start after <paramref name="fromUtc"/> and before <paramref name="toUtc"/>, earliest first.</summary>
     Task<List<Slot>> GetOpenForDoctorAsync(string doctorId, DateTime fromUtc, DateTime toUtc);
 
+    /// <summary>
+    /// F4: for each of <paramref name="doctorIds"/>, its earliest Open slot starting after <paramref name="fromUtc"/> and
+    /// before <paramref name="toUtc"/>, optionally only at <paramref name="hospitalId"/>. Doctors with no such slot are
+    /// left out. One slot per doctor, in no particular order (the service ranks them).
+    /// </summary>
+    Task<List<Slot>> GetEarliestOpenPerDoctorAsync(IReadOnlyCollection<string> doctorIds, string? hospitalId, DateTime fromUtc, DateTime toUtc);
+
     /// <summary>F2: the doctor's Open, Held and Booked slots starting after <paramref name="fromUtc"/> and before <paramref name="toUtc"/> (Blocked ones are left out).</summary>
     Task<List<Slot>> GetVisibleForDoctorAsync(string doctorId, DateTime fromUtc, DateTime toUtc);
 

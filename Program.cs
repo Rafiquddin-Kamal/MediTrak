@@ -41,6 +41,7 @@ builder.Services.AddScoped<IAvailabilityManagementService, AvailabilityManagemen
 
 // F2 – Online Appointment Booking
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
+builder.Services.AddScoped<IDoctorSearchService, DoctorSearchService>();   // F4: books through IAppointmentService
 builder.Services.AddScoped<IScheduleChangeService, ScheduleChangeService>();
 builder.Services.AddScoped<IQueueService, QueueService>();
 builder.Services.AddScoped<IVisitStatusService, VisitStatusService>();

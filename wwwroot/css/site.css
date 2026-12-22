@@ -89,3 +89,18 @@ html[data-theme="dark"] .status-inactive, html[data-theme="dark"] .count-pill { 
 .cancel-notice li { display: flex; justify-content: space-between; align-items: flex-start; gap: .75rem; padding: .5rem 0; border-top: 1px solid rgba(0,0,0,.06); }
 .cancel-notice li:first-child { border-top: 0; }
 .cancel-notice form { margin: 0; }
+
+/* F4 – doctor search results */
+.search-results { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.search-result { display: grid; grid-template-columns: auto auto minmax(0, 1fr) minmax(170px, auto) 150px; align-items: center; gap: .9rem; padding: 1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); color: var(--text); }
+.search-rank { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-size: 11px; font-weight: 800; }
+.search-rating { color: #c28b37 !important; font-weight: 650; }
+.search-earliest small { display: block; font-size: 9px; font-weight: 800; letter-spacing: 1.2px; color: var(--muted); }
+.search-earliest strong { display: block; font-size: 13px; color: var(--accent-strong); }
+.search-earliest span { display: block; font-size: 11px; color: var(--muted); }
+.search-actions { display: grid; gap: .4rem; }
+@media (max-width: 860px) {
+    .search-result { grid-template-columns: auto auto minmax(0, 1fr); }
+    .search-earliest, .search-actions { grid-column: 1 / -1; }
+    .search-actions { grid-template-columns: 1fr 1fr; }
+}

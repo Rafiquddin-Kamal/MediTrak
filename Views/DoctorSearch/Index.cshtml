@@ -1,0 +1,139 @@
+@model DoctorSearchViewModel
+@{
+    ViewData["Title"] = "Find a doctor";
+    var f = Model.Filters;
+}
+<section class="page-heading">
+    <div>
+        <span class="eyebrow">FIND A DOCTOR</span>
+        <h1>Earliest available doctors</h1>
+        <p class="text-muted">
+            Approved doctors with an open slot in the next @Model.WindowDays days, soonest first.
+            Doctors with the same earliest time are ordered by rating.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-controller="Appointment" asp-action="Book" class="btn btn-outline-secondary">Browse all doctors</a>
+        <a asp-controller="Appointment" asp-action="Mine" class="btn btn-outline-secondary">My appointments</a>
+    </div>
+</section>
+
+<partial name="_StatusMessage" />
+@if (TempData["SearchError"] is string searchError)
+{
+    <div class="alert alert-danger" role="alert">@searchError</div>
+}
+
+<div class="dashboard-card mb-4">
+    <form method="get" asp-action="Index" class="row g-3 align-items-end" id="doctor-search-form" novalidate>
+        <div class="col-md-6 col-lg-3">
+            <label asp-for="Filters.Specialty" class="form-label"></label>
+            <select name="Specialty" id="Filters_Specialty" class="form-select">
+                <option value="">Any specialty</option>
+                @foreach (var specialty in Model.Specialties)
+                {
+                    <option value="@specialty" selected="@(string.Equals(specialty, f.Specialty?.Trim(), StringComparison.OrdinalIgnoreCase))">@specialty</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <label asp-for="Filters.HospitalId" class="form-label"></label>
+            <select name="HospitalId" id="Filters_HospitalId" class="form-select">
+                <option value="">Any hospital</option>
+                @foreach (var hospital in Model.Hospitals)
+                {
+                    <option value="@hospital.Id" selected="@(hospital.Id == f.HospitalId)">@hospital.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-6 col-lg-2">
+            <label asp-for="Filters.MaxFee" class="form-label"></label>
+            <input name="MaxFee" id="Filters_MaxFee" type="number" min="0" step="1" inputmode="numeric" class="form-control"
+                   placeholder="Any" value="@f.MaxFee?.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+        </div>
+        <div class="col-md-6 col-lg-2">
+            <label asp-for="Filters.Date" class="form-label"></label>
+            <input name="Date" id="Filters_Date" type="date" class="form-control" min="@Model.MinDate" max="@Model.MaxDate"
+                   value="@f.Date?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+        </div>
+        <div class="col-lg-2 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-grow-1">Search</button>
+            @if (f.HasAny)
+            {
+                <a asp-action="Index" class="btn btn-outline-secondary" title="Clear all filters">Clear</a>
+            }
+        </div>
+    </form>
+</div>
+
+<div class="dashboard-card">
+    @if (Model.ErrorMessage is not null)
+    {
+        <div class="alert alert-warning mb-0" role="alert">@Model.ErrorMessage</div>
+    }
+    else
+    {
+        <div class="section-heading">
+            <div>
+                <h2>Results</h2>
+                <p>Book the earliest slot in one click, or see all of a doctor's times.</p>
+            </div>
+            <span class="count-pill">@Model.Results.Count doctor@(Model.Results.Count == 1 ? "" : "s")</span>
+        </div>
+
+        @if (Model.Results.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-state-icon">⌕</div>
+                <h3>No doctors with open slots match</h3>
+                <p>@(f.HasAny ? "Try another date, a higher fee or a different hospital." : "No approved doctor has an open slot right now. Please check again later.")</p>
+                @if (f.HasAny)
+                {
+                    <a asp-action="Index" class="btn btn-outline-secondary">Clear filters</a>
+                }
+            </div>
+        }
+        else
+        {
+            <ol class="search-results">
+                @foreach (var doctor in Model.Results)
+                {
+                    var plainName = doctor.Name.Replace("Dr.", "").Trim();
+                    var initial = plainName.Length > 0 ? plainName[..1].ToUpperInvariant() : "D";
+                    <li class="search-result">
+                        <span class="search-rank" aria-label="Rank">@doctor.Rank</span>
+                        <span class="doctor-avatar">@initial</span>
+                        <div class="doctor-meta">
+                            <strong>@doctor.Name</strong>
+                            <small>@doctor.Specialty · @doctor.Fee fee</small>
+                            <small class="@(doctor.IsRated ? "search-rating" : "")">@doctor.RatingLabel</small>
+                        </div>
+                        <div class="search-earliest">
+                            <small>EARLIEST</small>
+                            <strong>@doctor.EarliestDay</strong>
+                            <span>@doctor.EarliestTime · @doctor.HospitalName</span>
+                        </div>
+                        <div class="search-actions">
+                            <form asp-action="BookEarliest" method="post" class="book-earliest-form"
+                                  data-confirm="Book @doctor.Name on @doctor.EarliestDay, @doctor.EarliestTime at @doctor.HospitalName?">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="SlotId" value="@doctor.SlotId" />
+                                <input type="hidden" name="DoctorId" value="@doctor.DoctorId" />
+                                <input type="hidden" name="Specialty" value="@f.Specialty" />
+                                <input type="hidden" name="HospitalId" value="@f.HospitalId" />
+                                <input type="hidden" name="MaxFee" value="@f.MaxFee?.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+                                <input type="hidden" name="Date" value="@f.Date?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" />
+                                <button type="submit" class="btn btn-primary btn-sm w-100">Book earliest</button>
+                            </form>
+                            <a asp-controller="Appointment" asp-action="Slots" asp-route-id="@doctor.DoctorId" class="btn btn-outline-secondary btn-sm w-100">See all times</a>
+                        </div>
+                    </li>
+                }
+            </ol>
+        }
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/doctor-search.js" asp-append-version="true"></script>
+}

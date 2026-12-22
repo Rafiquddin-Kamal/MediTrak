@@ -21,6 +21,28 @@ public sealed class SlotRepository : ISlotRepository
         _slots.Find(s => s.DoctorId == doctorId && s.Status == SlotStatus.Open && s.StartUtc > fromUtc && s.StartUtc < toUtc)
             .SortBy(s => s.StartUtc).ToListAsync();
 
+    public Task<List<Slot>> GetEarliestOpenPerDoctorAsync(
+        IReadOnlyCollection<string> doctorIds, string? hospitalId, DateTime fromUtc, DateTime toUtc)
+    {
+        if (doctorIds.Count == 0)
+            return Task.FromResult(new List<Slot>());
+
+        var f = Builders<Slot>.Filter;
+        var filter = f.In(s => s.DoctorId, doctorIds)
+                     & f.Eq(s => s.Status, SlotStatus.Open)
+                     & f.Gt(s => s.StartUtc, fromUtc)
+                     & f.Lt(s => s.StartUtc, toUtc);
+        if (!string.IsNullOrWhiteSpace(hospitalId))
+            filter &= f.Eq(s => s.HospitalId, hospitalId);
+
+        // $match (uses ix_slots_doctor_status_startUtc) → $sort by start → $group keeps each doctor's first, i.e. earliest, slot.
+        return _slots.Aggregate()
+            .Match(filter)
+            .SortBy(s => s.StartUtc)
+            .Group(s => s.DoctorId, g => g.First())
+            .ToListAsync();
+    }
+
     public Task<List<Slot>> GetVisibleForDoctorAsync(string doctorId, DateTime fromUtc, DateTime toUtc) =>
         _slots.Find(s => s.DoctorId == doctorId && s.Status != SlotStatus.Blocked && s.StartUtc > fromUtc && s.StartUtc < toUtc)
             .SortBy(s => s.StartUtc).ToListAsync();
