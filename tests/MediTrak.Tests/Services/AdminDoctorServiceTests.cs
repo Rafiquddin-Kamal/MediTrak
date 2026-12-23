@@ -9,7 +9,7 @@ namespace MediTrack.Tests.Services;
 public class AdminDoctorServiceTests
 {
     [Fact]
-    public async Task Creates_doctor_user_and_approved_profile()
+    public async Task Creates_doctor_user_with_pending_profile_for_verification()
     {
         var auth = Substitute.For<IAuthService>();
         var profiles = Substitute.For<IDoctorProfileRepository>();
@@ -21,7 +21,7 @@ public class AdminDoctorServiceTests
         {
             Name = "Dr. Test", Email = "doctor@test.local", Password = "Password123!",
             ConfirmPassword = "Password123!", Specialty = " Cardiology ",
-            LicenceNumber = " BMDC-123 ", ConsultationFee = 1500m
+            LicenceNumber = " BMDC-123 ", LicenceExpiryDate = Sample.Now.AddYears(1), ConsultationFee = 1500m
         };
 
         await service.CreateDoctorAsync(model);
@@ -30,7 +30,8 @@ public class AdminDoctorServiceTests
         await profiles.Received(1).CreateAsync(Arg.Is<DoctorProfile>(p =>
             p.Id == Sample.DoctorId && p.Specialty == "Cardiology" &&
             p.LicenceNumber == "BMDC-123" && p.ConsultationFee == 1500m &&
-            p.VerificationStatus == DoctorVerificationStatus.Approved &&
+            p.VerificationStatus == DoctorVerificationStatus.Pending &&
+            p.LicenceExpiryDate == Sample.Now.AddYears(1).Date &&
             p.CreatedAt == Sample.Now));
     }
 

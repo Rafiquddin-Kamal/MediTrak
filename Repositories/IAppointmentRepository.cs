@@ -62,7 +62,13 @@ public interface IAppointmentRepository
     /// <summary>The doctor's active appointments starting after <paramref name="fromUtc"/> and before <paramref name="toUtc"/>.</summary>
     Task<List<Appointment>> GetActiveForDoctorAsync(string doctorId, DateTime fromUtc, DateTime toUtc);
 
+    /// <summary>F7: active appointments whose interval overlaps a leave period.</summary>
+    Task<List<Appointment>> GetActiveOverlappingForDoctorAsync(string doctorId, DateTime fromUtc, DateTime toUtc, DateTime nowUtc);
+
     Task<List<Appointment>> GetActiveBySlotIdsAsync(IEnumerable<string> slotIds);
+
+    /// <summary>Flags future active appointments after a doctor's licence expires.</summary>
+    Task<List<Appointment>> FlagUpcomingForDoctorAsync(string doctorId, DateTime fromUtc, string reason, DateTime nowUtc);
 
     /// <summary>
     /// In one transaction: marks the appointment Cancelled (only if it is still active) with the reason,
@@ -71,7 +77,7 @@ public interface IAppointmentRepository
     Task<CancelWriteResult> CancelAndReleaseSlotAsync(Appointment appointment, string reason, SlotRelease release, DateTime nowUtc, bool enforcePatientChangeCutoff = false, bool recordLateCancellationStrike = false);
 
     /// <summary>Atomically reserves the replacement slot, updates the appointment, and releases its old slot (Open, or Held for the F5 waitlist).</summary>
-    Task<RescheduleWriteResult> RescheduleAsync(Appointment appointment, Slot replacement, DateTime nowUtc);
+    Task<RescheduleWriteResult> RescheduleAsync(Appointment appointment, Slot replacement, DateTime nowUtc, bool blockOriginalSlot = false);
 
     Task<bool> HasActiveOnDayAsync(string patientId, string doctorId, string clinicDate);
 

@@ -47,7 +47,7 @@ public sealed class QueueRepository : IQueueRepository
                     .Set(a => a.UpdatedAt, nowUtc);
                 var changed = await _appointments.UpdateOneAsync(s,
                     a => a.Id == appointment.Id && a.IsActive &&
-                         (a.Status == AppointmentStatus.Booked || a.Status == AppointmentStatus.Confirmed),
+                         a.Status == AppointmentStatus.Confirmed,
                     update, cancellationToken: ct).ConfigureAwait(false);
                 if (changed.ModifiedCount != 1)
                 {

@@ -1,0 +1,25 @@
+@using MediTrack.Web.Infrastructure
+@model IReadOnlyList<MediTrack.Web.Services.PatientLeaveItem>
+@inject ClinicTime ClinicTime
+@{ ViewData["Title"] = "Appointment changes"; }
+<section class="page-heading"><div><span class="eyebrow">PATIENT ACTION REQUIRED</span><h1>Appointment changes</h1><p class="text-muted">A doctor has reported leave affecting one or more of your appointments. Choose an alternative or cancel without a late-cancellation penalty.</p></div></section>
+<partial name="_StatusMessage" />
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
+@if (Model.Count == 0) { <div class="dashboard-card empty-state"><h3>No appointment changes</h3><p>You have no outstanding doctor-leave requests.</p></div> }
+@foreach (var item in Model)
+{
+    <article class="dashboard-card mb-3">
+        <div class="d-flex justify-content-between flex-wrap gap-2"><div><h2 class="h5">Dr. @item.DoctorName</h2><p class="text-muted mb-1">@item.HospitalName · Original visit: @ClinicTime.Format(item.OriginalStartUtc)</p></div><span class="status-pill status-inactive">@(item.IsEscalated ? "Escalated to admin" : "Decision pending")</span></div>
+        <p>@item.Reason</p><p class="small text-muted">Please respond by @ClinicTime.Format(item.DeadlineUtc). Unresolved requests are escalated to the clinic administrator after 24 hours.</p>
+        @if (item.Alternatives.Count > 0)
+        {
+            <h3 class="h6 mt-3">Three nearest available alternatives</h3>
+            <div class="table-responsive"><table class="table align-middle"><thead><tr><th>New date and time</th><th>Hospital</th><th></th></tr></thead><tbody>
+            @foreach (var slot in item.Alternatives)
+            { <tr><td>@ClinicTime.Format(slot.StartUtc)</td><td>@slot.HospitalName</td><td><form asp-action="Choose" method="post">@Html.AntiForgeryToken()<input type="hidden" name="caseId" value="@item.CaseId"/><input type="hidden" name="slotId" value="@slot.SlotId"/><button class="btn btn-sm btn-primary" type="submit">Choose this time</button></form></td></tr> }
+            </tbody></table></div>
+        }
+        else { <p class="text-muted">No alternative slot is currently available. You can still cancel, or contact the clinic.</p> }
+        <form asp-action="Cancel" method="post" data-confirm="Cancel this affected appointment? No late-cancellation penalty will apply.">@Html.AntiForgeryToken()<input type="hidden" name="caseId" value="@item.CaseId"/><button class="btn btn-outline-danger" type="submit">Cancel appointment</button></form>
+    </article>
+}

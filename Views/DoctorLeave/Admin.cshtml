@@ -1,0 +1,12 @@
+@using MediTrack.Web.Infrastructure
+@model IReadOnlyList<MediTrack.Web.Models.ViewModels.AdminDoctorLeaveItem>
+@inject ClinicTime ClinicTime
+@{ ViewData["Title"] = "Escalated doctor leave"; }
+<section class="page-heading"><div><span class="eyebrow">ADMIN WORKSPACE</span><h1>Escalated doctor leave</h1><p class="text-muted">Appointments without a patient decision after 24 hours.</p></div></section>
+@if (Model.Count == 0) { <div class="dashboard-card empty-state"><h3>No escalations</h3><p>All doctor-leave cases have been handled within the response window.</p></div> }
+else
+{
+<div class="dashboard-card table-responsive"><table class="table align-middle"><thead><tr><th>Patient</th><th>Patient email</th><th>Doctor</th><th>Hospital</th><th>Original appointment</th><th>Reason</th><th>Escalated</th></tr></thead><tbody>
+@foreach (var item in Model) { <tr><td>@item.PatientName</td><td>@item.PatientEmail</td><td>@item.DoctorName</td><td>@item.HospitalName</td><td>@ClinicTime.Format(item.OriginalStartUtc)</td><td>@item.Reason</td><td>@(item.EscalatedAt is DateTime at ? ClinicTime.Format(at) : "—")</td></tr> }
+</tbody></table></div>
+}

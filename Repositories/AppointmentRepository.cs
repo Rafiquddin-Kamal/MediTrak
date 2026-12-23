@@ -81,6 +81,40 @@ public sealed class AppointmentRepository : IAppointmentRepository
         _appointments.Find(a => a.DoctorId == doctorId && a.IsActive && a.StartUtc > fromUtc && a.StartUtc < toUtc)
             .SortBy(a => a.StartUtc).ToListAsync();
 
+    public Task<List<Appointment>> GetActiveOverlappingForDoctorAsync(string doctorId, DateTime fromUtc, DateTime toUtc, DateTime nowUtc) =>
+        _appointments.Find(a => a.DoctorId == doctorId && a.IsActive && a.StartUtc > nowUtc && a.StartUtc < toUtc && a.EndUtc > fromUtc &&
+            (a.Status == AppointmentStatus.Booked || a.Status == AppointmentStatus.Confirmed))
+            .SortBy(a => a.StartUtc).ToListAsync();
+
+    public async Task<List<Appointment>> FlagUpcomingForDoctorAsync(string doctorId, DateTime fromUtc, string reason, DateTime nowUtc)
+    {
+        var filter = Builders<Appointment>.Filter.Eq(a => a.DoctorId, doctorId) &
+            Builders<Appointment>.Filter.Eq(a => a.IsActive, true) &
+            Builders<Appointment>.Filter.Gt(a => a.StartUtc, fromUtc) &
+            Builders<Appointment>.Filter.In(a => a.Status, new[] { AppointmentStatus.Booked, AppointmentStatus.Confirmed });
+        var candidates = await _appointments.Find(filter).SortBy(a => a.StartUtc).ToListAsync().ConfigureAwait(false);
+        var flagged = new List<Appointment>();
+        foreach (var appointment in candidates)
+        {
+            var update = Builders<Appointment>.Update
+                .Set(a => a.DoctorVerificationIssue, reason)
+                .Set(a => a.DoctorVerificationFlaggedAt, nowUtc)
+                .Set(a => a.UpdatedAt, nowUtc);
+            var changed = await _appointments.UpdateOneAsync(a => a.Id == appointment.Id && a.IsActive &&
+                a.DoctorId == doctorId && a.StartUtc > fromUtc &&
+                (a.Status == AppointmentStatus.Booked || a.Status == AppointmentStatus.Confirmed) &&
+                a.DoctorVerificationIssue == null, update).ConfigureAwait(false);
+            if (changed.ModifiedCount == 1)
+            {
+                appointment.DoctorVerificationIssue = reason;
+                appointment.DoctorVerificationFlaggedAt = nowUtc;
+                appointment.UpdatedAt = nowUtc;
+                flagged.Add(appointment);
+            }
+        }
+        return flagged;
+    }
+
     public Task<List<Appointment>> GetActiveBySlotIdsAsync(IEnumerable<string> slotIds)
     {
         var ids = slotIds.Distinct().ToList();
@@ -149,7 +183,7 @@ public sealed class AppointmentRepository : IAppointmentRepository
         }
     }
 
-    public async Task<RescheduleWriteResult> RescheduleAsync(Appointment appointment, Slot replacement, DateTime nowUtc)
+    public async Task<RescheduleWriteResult> RescheduleAsync(Appointment appointment, Slot replacement, DateTime nowUtc, bool blockOriginalSlot = false)
     {
         if (string.IsNullOrWhiteSpace(appointment.Id)) throw new ArgumentException("An appointment ID is required.", nameof(appointment));
         if (replacement.Id == appointment.SlotId) return RescheduleWriteResult.SlotTaken;
@@ -175,7 +209,8 @@ public sealed class AppointmentRepository : IAppointmentRepository
                     .Inc(a => a.RescheduleCount, 1);
                 var changed = await _appointments.UpdateOneAsync(s,
                     a => a.Id == appointment.Id && a.SlotId == appointment.SlotId && a.IsActive && a.RescheduleCount < 2 &&
-                         (a.Status == AppointmentStatus.Booked || a.Status == AppointmentStatus.Confirmed) && a.StartUtc > nowUtc.AddHours(2),
+                         (a.Status == AppointmentStatus.Booked || a.Status == AppointmentStatus.Confirmed) &&
+                         (blockOriginalSlot || a.StartUtc > nowUtc.AddHours(2)),
                     update, cancellationToken: ct).ConfigureAwait(false);
                 if (changed.ModifiedCount != 1)
                 {
@@ -190,8 +225,9 @@ public sealed class AppointmentRepository : IAppointmentRepository
                     cancellationToken: ct).ConfigureAwait(false);
                 if (reserved.ModifiedCount != 1) throw new SlotTakenException();
 
-                var (nextStatus, heldUntil) = await StatusAfterReleaseAsync(
-                    s, original.DoctorId, original.ClinicDate, original.StartUtc, nowUtc, ct).ConfigureAwait(false);
+                var (nextStatus, heldUntil) = blockOriginalSlot
+                    ? (SlotStatus.Blocked, (DateTime?)null)
+                    : await StatusAfterReleaseAsync(s, original.DoctorId, original.ClinicDate, original.StartUtc, nowUtc, ct).ConfigureAwait(false);
                 var released = await _slots.UpdateOneAsync(s,
                     x => x.Id == appointment.SlotId && x.Status == SlotStatus.Booked && x.AppointmentId == appointment.Id,
                     Builders<Slot>.Update.Set(x => x.Status, nextStatus).Set(x => x.AppointmentId, null).Set(x => x.HeldUntil, heldUntil),

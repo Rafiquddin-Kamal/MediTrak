@@ -46,6 +46,7 @@
                     <a class="sidebar-link @AppointmentLink("Mine")" asp-controller="Appointment" asp-action="Mine">
                         <span class="nav-symbol">▦</span><span>My appointments</span>
                     </a>
+                    <a class="sidebar-link @(currentController == "DoctorLeave" ? "active" : "")" asp-controller="DoctorLeave" asp-action="Index"><span class="nav-symbol">↻</span><span>Appointment changes</span></a>
                     <a class="sidebar-link @(currentController == "Waitlist" ? "active" : "")" asp-controller="Waitlist" asp-action="Index">
                         <span class="nav-symbol">⧗</span><span>My waitlist</span>
                     </a>
@@ -64,6 +65,7 @@
                 }
                 @if (User.IsInRole("Admin"))
                 {
+                    <a class="sidebar-link @(currentController == "DoctorLeave" && currentAction == "Admin" ? "active" : "")" asp-controller="DoctorLeave" asp-action="Admin"><span class="nav-symbol">⚑</span><span>Leave escalations</span></a>
                     <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "DoctorManagement" ? "active" : "")" asp-controller="DoctorManagement" asp-action="Index">
                         <span class="nav-symbol">✚</span><span>Manage doctors</span>
                     </a>

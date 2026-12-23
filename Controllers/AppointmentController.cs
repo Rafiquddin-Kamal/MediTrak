@@ -263,7 +263,8 @@ public class AppointmentController : Controller
             a.IsActive && (a.Status is AppointmentStatus.Booked or AppointmentStatus.Confirmed) && a.StartUtc - UtcNow > AppointmentService.ChangeCutoff : false,
         (User.IsInRole("Patient") || User.IsInRole("Receptionist")) && a.IsActive &&
             (a.Status is AppointmentStatus.Booked or AppointmentStatus.Confirmed) && a.RescheduleCount < AppointmentService.MaximumReschedules &&
-            a.StartUtc - UtcNow > AppointmentService.ChangeCutoff);
+            a.StartUtc - UtcNow > AppointmentService.ChangeCutoff,
+        a.DoctorVerificationIssue);
 
     private static string StatusLabel(AppointmentStatus status) => status switch
     {

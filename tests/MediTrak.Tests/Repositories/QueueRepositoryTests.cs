@@ -38,6 +38,7 @@ public sealed class QueueRepositoryTests(MongoFixture fixture)
         var context = fixture.RequireTransactions();
         var repository = new QueueRepository(context);
         var appointment = NewAppointment();
+        appointment.Status = AppointmentStatus.Confirmed;
         await context.Appointments.InsertOneAsync(appointment);
         var token = NewToken(appointment);
 
@@ -55,6 +56,7 @@ public sealed class QueueRepositoryTests(MongoFixture fixture)
         var context = fixture.RequireTransactions();
         var repository = new QueueRepository(context);
         var appointment = NewAppointment();
+        appointment.Status = AppointmentStatus.Confirmed;
         await context.Appointments.InsertOneAsync(appointment);
         var existing = NewToken(appointment);
         await context.QueueTokens.InsertOneAsync(existing);
@@ -63,8 +65,24 @@ public sealed class QueueRepositoryTests(MongoFixture fixture)
 
         Assert.Equal(QueueWriteResult.AlreadyCheckedIn, result);
         var stored = await context.Appointments.Find(a => a.Id == appointment.Id).SingleAsync();
-        Assert.Equal(AppointmentStatus.Booked, stored.Status);
+        Assert.Equal(AppointmentStatus.Confirmed, stored.Status);
         Assert.True(stored.IsActive);
+    }
+
+    [Fact]
+    public async Task Check_in_rejects_a_booked_appointment_until_the_patient_confirms_it()
+    {
+        var context = fixture.RequireTransactions();
+        var repository = new QueueRepository(context);
+        var appointment = NewAppointment();
+        await context.Appointments.InsertOneAsync(appointment);
+
+        var result = await repository.CheckInAsync(NewToken(appointment), appointment, DateTime.UtcNow);
+
+        Assert.Equal(QueueWriteResult.NotFound, result);
+        Assert.Equal(AppointmentStatus.Booked,
+            (await context.Appointments.Find(a => a.Id == appointment.Id).SingleAsync()).Status);
+        Assert.Equal(0, await context.QueueTokens.CountDocumentsAsync(t => t.AppointmentId == appointment.Id));
     }
 
     [Fact]

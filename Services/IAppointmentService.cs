@@ -83,6 +83,8 @@ public interface IAppointmentService
     Task<AppointmentResult<Appointment>> GetAppointmentForChangeAsync(RecordActor actor, string appointmentId);
     Task<AppointmentResult<Appointment>> CancelAsync(RecordActor actor, string appointmentId);
     Task<AppointmentResult<Appointment>> RescheduleAsync(RecordActor actor, string appointmentId, string replacementSlotId);
+    /// <summary>F7: patient rescheduling after doctor-reported leave; bypasses only F3's 2-hour cutoff.</summary>
+    Task<AppointmentResult<Appointment>> RescheduleForDoctorLeaveAsync(RecordActor actor, string appointmentId, string replacementSlotId);
 
     /// <summary>All appointments of the patient (Patient: their own; Receptionist: the chosen patient).</summary>
     Task<AppointmentResult<IReadOnlyList<Appointment>>> GetPatientAppointmentsAsync(RecordActor actor, string? patientId);

@@ -221,8 +221,11 @@ public sealed class AppointmentService : IAppointmentService
         if (!found.Succeeded) return found;
         var appointment = found.Value!;
         var now = UtcNow;
-        if (!appointment.IsActive || appointment.Status is not (AppointmentStatus.Booked or AppointmentStatus.Confirmed))
-            return Fail<Appointment>(AppointmentOutcome.Invalid, "Only booked or confirmed appointments can be cancelled.");
+        var transitionPermission = VisitStatusPolicy.Evaluate(actor, appointment, AppointmentStatus.Cancelled);
+        if (transitionPermission != VisitTransitionDecision.Allowed)
+            return transitionPermission == VisitTransitionDecision.AccessDenied
+                ? Fail<Appointment>(AppointmentOutcome.AccessDenied, "You are not authorized to cancel this appointment.")
+                : Fail<Appointment>(AppointmentOutcome.Invalid, "Only active booked or confirmed appointments can be cancelled.");
         if (appointment.StartUtc - now <= ChangeCutoff)
             return Fail<Appointment>(AppointmentOutcome.TooLateToChange, "Appointments cannot be cancelled or rescheduled within 2 hours of their start time.");
 
@@ -245,7 +248,17 @@ public sealed class AppointmentService : IAppointmentService
         return AppointmentResult<Appointment>.Ok(appointment);
     }
 
-    public async Task<AppointmentResult<Appointment>> RescheduleAsync(RecordActor actor, string appointmentId, string replacementSlotId)
+    public Task<AppointmentResult<Appointment>> RescheduleAsync(RecordActor actor, string appointmentId, string replacementSlotId) =>
+        RescheduleCoreAsync(actor, appointmentId, replacementSlotId, doctorLeaveOverride: false);
+
+    public async Task<AppointmentResult<Appointment>> RescheduleForDoctorLeaveAsync(RecordActor actor, string appointmentId, string replacementSlotId)
+    {
+        if (actor.Role != Role.Patient)
+            return Fail<Appointment>(AppointmentOutcome.AccessDenied, "Only the affected patient can accept a doctor-leave alternative.");
+        return await RescheduleCoreAsync(actor, appointmentId, replacementSlotId, doctorLeaveOverride: true);
+    }
+
+    private async Task<AppointmentResult<Appointment>> RescheduleCoreAsync(RecordActor actor, string appointmentId, string replacementSlotId, bool doctorLeaveOverride)
     {
         var found = await GetAppointmentForChangeAsync(actor, appointmentId);
         if (!found.Succeeded) return found;
@@ -253,7 +266,7 @@ public sealed class AppointmentService : IAppointmentService
         var now = UtcNow;
         if (!appointment.IsActive || appointment.Status is not (AppointmentStatus.Booked or AppointmentStatus.Confirmed))
             return Fail<Appointment>(AppointmentOutcome.Invalid, "Only booked or confirmed appointments can be rescheduled.");
-        if (appointment.StartUtc - now <= ChangeCutoff)
+        if (!doctorLeaveOverride && appointment.StartUtc - now <= ChangeCutoff)
             return Fail<Appointment>(AppointmentOutcome.TooLateToChange, "Appointments cannot be cancelled or rescheduled within 2 hours of their start time.");
         if (appointment.RescheduleCount >= MaximumReschedules)
             return Fail<Appointment>(AppointmentOutcome.RescheduleLimitReached, "This appointment has already been rescheduled twice.");
@@ -292,7 +305,7 @@ public sealed class AppointmentService : IAppointmentService
         appointment.HospitalId = replacement.HospitalId;
         appointment.HospitalName = hospital?.Name ?? "Hospital";
         appointment.ClinicDate = clinicDate;
-        var written = await _appointments.RescheduleAsync(appointment, replacement, now);
+        var written = await _appointments.RescheduleAsync(appointment, replacement, now, blockOriginalSlot: doctorLeaveOverride);
         if (written != RescheduleWriteResult.Rescheduled)
         {
             appointment.DoctorId = previous.DoctorId; appointment.DoctorName = previous.DoctorName;
@@ -311,7 +324,8 @@ public sealed class AppointmentService : IAppointmentService
         appointment.RescheduleCount++;
         appointment.UpdatedAt = now;
         await NotifyRescheduledAsync(appointment);
-        await _waitlist.AllocateFreedSlotAsync(previous.SlotId);   // F5
+        if (!doctorLeaveOverride)
+            await _waitlist.AllocateFreedSlotAsync(previous.SlotId);   // F5: doctor-leave slots stay Blocked
         return AppointmentResult<Appointment>.Ok(appointment);
     }
 

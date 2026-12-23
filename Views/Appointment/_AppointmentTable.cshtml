@@ -17,6 +17,10 @@
                     {
                         <div class="small text-muted mt-1">@item.Note</div>
                     }
+                    @if (!string.IsNullOrWhiteSpace(item.VerificationWarning))
+                    {
+                        <div class="small text-warning-emphasis mt-1"><strong>Clinic review required:</strong> @item.VerificationWarning</div>
+                    }
                 </td>
                 <td class="text-end">
                     <div class="d-flex flex-wrap justify-content-end gap-1">

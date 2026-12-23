@@ -30,11 +30,14 @@ builder.Services.AddScoped<ISlotRepository, SlotRepository>();
 builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 builder.Services.AddScoped<IQueueRepository, QueueRepository>();
 builder.Services.AddScoped<IWaitlistRepository, WaitlistRepository>();
+builder.Services.AddScoped<IDoctorLeaveRepository, DoctorLeaveRepository>();
 
 // ---------- Business logic ----------
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAdminDoctorService, AdminDoctorService>();
+builder.Services.AddScoped<IDoctorCredentialVerificationService, DoctorCredentialVerificationService>();
+builder.Services.AddHostedService<DoctorLicenceExpiryWorker>();
 builder.Services.AddScoped<IProfileService, ProfileService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
@@ -45,6 +48,8 @@ builder.Services.AddScoped<BookingRules>();   // F2 rules shared with F5
 builder.Services.AddScoped<IAppointmentService, AppointmentService>();
 builder.Services.AddScoped<IDoctorSearchService, DoctorSearchService>();   // F4: books through IAppointmentService
 builder.Services.AddScoped<IScheduleChangeService, ScheduleChangeService>();
+builder.Services.AddScoped<IDoctorLeaveService, DoctorLeaveService>();
+builder.Services.AddHostedService<DoctorLeaveEscalationWorker>();
 builder.Services.AddScoped<IQueueService, QueueService>();
 builder.Services.AddScoped<IVisitStatusService, VisitStatusService>();
 builder.Services.AddHostedService<NoShowWorker>();

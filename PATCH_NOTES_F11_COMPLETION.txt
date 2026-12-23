@@ -1,0 +1,16 @@
+MediTrak — F11 Visit Status Tracking completion patch
+
+Changes:
+- Added a shared VisitStatusPolicy for the approved status transition and role/ownership rules.
+- Integrated the policy into patient confirmation, receptionist check-in, doctor consultation start/completion, and appointment cancellation.
+- Tightened receptionist check-in to Confirmed -> CheckedIn only; Booked appointments must first be confirmed by their patient.
+- Preserved MongoDB transaction boundaries for queue-token/check-in and appointment-cancellation/slot-release writes.
+- Kept automatic Booked/Confirmed -> NoShow processing at the exact inclusive 15-minute grace cutoff.
+- Added policy matrix tests for approved transitions, unauthorized roles, patient ownership, wrong-doctor access, inactive appointments and invalid transitions.
+- Added confirmation tests for missing, inactive and already-started appointments.
+- Added a repository test proving a Booked appointment cannot be checked in before confirmation.
+- Updated README feature status and transition documentation.
+
+Verification:
+- The implementation environment used to prepare this patch does not have the .NET SDK installed.
+- Build and test execution were therefore not possible here. Run the commands in the handover response on the Windows development machine.

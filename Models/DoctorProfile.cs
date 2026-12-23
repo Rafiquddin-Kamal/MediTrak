@@ -38,6 +38,22 @@ public class DoctorProfile
     [BsonRepresentation(BsonType.String)]
     public DoctorVerificationStatus VerificationStatus { get; set; } = DoctorVerificationStatus.Pending;
 
+    /// <summary>Expiry date supplied during registration/review. Stored as a UTC date boundary.</summary>
+    [BsonElement("licenceExpiryDate")]
+    [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime? LicenceExpiryDate { get; set; }
+
+    [BsonElement("verificationReason")]
+    public string? VerificationReason { get; set; }
+
+    [BsonElement("verifiedByUserId")]
+    [BsonRepresentation(BsonType.ObjectId)]
+    public string? VerifiedByUserId { get; set; }
+
+    [BsonElement("verifiedAt")]
+    [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime? VerifiedAt { get; set; }
+
     [BsonElement("ratingAverage")]
     public double RatingAverage { get; set; }
 

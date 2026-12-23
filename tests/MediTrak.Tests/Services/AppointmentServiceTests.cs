@@ -548,6 +548,25 @@ public class AppointmentServiceTests
     }
 
     [Fact]
+    public async Task Doctor_leave_rescheduling_can_override_the_two_hour_cutoff()
+    {
+        const string replacementId = "64b0000000000000000000ca";
+        var appointment = ChangeableAppointment(Sample.Now.AddHours(1));
+        var replacement = new Slot { Id = replacementId, DoctorId = Sample.DoctorId, HospitalId = HospitalId,
+            StartUtc = Sample.Now.AddHours(5), EndUtc = Sample.Now.AddHours(5).AddMinutes(30), Status = SlotStatus.Open };
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+        _slots.GetByIdAsync(replacementId).Returns(replacement);
+        _appointments.RescheduleAsync(Arg.Any<Appointment>(), replacement, Sample.Now, true).Returns(RescheduleWriteResult.Rescheduled);
+
+        var result = await _service.RescheduleForDoctorLeaveAsync(Sample.Patient, appointment.Id!, replacementId);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal(replacementId, result.Value!.SlotId);
+        await _appointments.Received(1).RescheduleAsync(Arg.Any<Appointment>(), replacement, Sample.Now, true);
+        await _waitlist.DidNotReceive().AllocateFreedSlotAsync(SlotId);
+    }
+
+    [Fact]
     public async Task Cancellation_notifies_patient_and_doctor_independently()
     {
         var appointment = ChangeableAppointment();

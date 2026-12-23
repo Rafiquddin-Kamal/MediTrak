@@ -439,6 +439,27 @@ public class ScheduleChangeRepositoryTests(MongoFixture mongo)
     }
 
     [Fact]
+    public async Task Doctor_leave_reschedule_blocks_the_original_slot_instead_of_reopening_it()
+    {
+        var (repo, originalSlot, booking) = await Booked(hoursAhead: 1);
+        var replacement = await StoredSlot(NewId(), Now.AddHours(5));
+        booking.SlotId = originalSlot.Id!;
+        booking.DoctorId = replacement.DoctorId;
+        booking.HospitalId = replacement.HospitalId;
+        booking.ClinicDate = "2031-01-02";
+        booking.DoctorName = "Replacement doctor";
+        booking.HospitalName = "Replacement hospital";
+
+        Assert.Equal(RescheduleWriteResult.Rescheduled,
+            await repo.RescheduleAsync(booking, replacement, Now, blockOriginalSlot: true));
+
+        var oldAfter = await SlotNow(originalSlot.Id!);
+        Assert.Equal(SlotStatus.Blocked, oldAfter!.Status);
+        Assert.Null(oldAfter.AppointmentId);
+        Assert.Equal(SlotStatus.Booked, (await SlotNow(replacement.Id!))!.Status);
+    }
+
+    [Fact]
     public async Task RescheduleAsync_enforces_the_two_reschedule_limit_atomically()
     {
         var (repo, originalSlot, booking) = await Booked(hoursAhead: 3);

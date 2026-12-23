@@ -70,11 +70,11 @@
                             {
                                 <div class="d-inline-flex gap-2">
                                     <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary">Edit</a>
-                                    <form asp-action="Remove" method="post"
-                                          data-confirm="Remove the @item.DayOfWeek @item.StartTime–@item.EndTime schedule? Its future slots are deleted and every booking in them is cancelled; the patients are notified.">
+                                    <form asp-controller="DoctorLeave" asp-action="WeeklySchedule" method="post"
+                                          data-confirm="Report leave for the @item.DayOfWeek @item.StartTime–@item.EndTime schedule? Open slots will close and affected patients will get 3 alternative times or a cancellation option.">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@item.Id" />
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Report leave</button>
                                     </form>
                                     <form asp-action="Toggle" method="post">
                                         @Html.AntiForgeryToken()
@@ -94,8 +94,18 @@
 </div>
 
 <div class="dashboard-card availability-card mt-4">
+    <div class="section-heading"><div><h2>Report a leave period</h2><p>Use a custom time range for partial-day leave. Any slot overlapping the period is closed and its booked patient receives options.</p></div></div>
+    <form asp-controller="DoctorLeave" asp-action="Period" method="post" class="row g-3">
+        @Html.AntiForgeryToken()
+        <div class="col-md-5"><label class="form-label" for="leaveStart">From (clinic time)</label><input class="form-control" type="datetime-local" id="leaveStart" name="startLocal" required /></div>
+        <div class="col-md-5"><label class="form-label" for="leaveEnd">Until (clinic time)</label><input class="form-control" type="datetime-local" id="leaveEnd" name="endLocal" required /></div>
+        <div class="col-md-2 d-flex align-items-end"><button class="btn btn-outline-primary w-100" type="submit">Report leave</button></div>
+    </form>
+</div>
+
+<div class="dashboard-card availability-card mt-4">
     <div class="section-heading">
-        <div><h2>Upcoming days</h2><p>Remove a single day, for example when you will not be at the clinic. Its free slots close, its bookings are cancelled and the patients are notified.</p></div>
+        <div><h2>Upcoming days</h2><p>Report a day of leave. Open slots close; booked patients receive three nearby alternatives or can cancel without a late-cancellation penalty.</p></div>
         <span class="count-pill">@Model.UpcomingDays.Count days</span>
     </div>
     @if (Model.UpcomingDays.Count == 0)
@@ -118,15 +128,15 @@
                         <td><strong>@day.Label</strong></td>
                         <td>@day.OpenCount</td>
                         <td>@day.BookedCount</td>
-                        <td><span class="status-pill @(day.IsRemoved ? "status-inactive" : "status-active")">@(day.IsRemoved ? "Removed" : "Working")</span></td>
+                        <td><span class="status-pill @((day.IsRemoved || (day.OpenCount == 0 && day.HasBlockedSlots)) ? "status-inactive" : "status-active")">@(day.IsRemoved ? "Removed" : day.OpenCount == 0 && day.HasBlockedSlots && day.BookedCount > 0 ? "Leave pending" : "Working")</span></td>
                         <td class="text-end">
-                            @if (!day.IsRemoved)
+                            @if (!day.IsRemoved && !(day.OpenCount == 0 && day.HasBlockedSlots))
                             {
-                                <form asp-action="RemoveDay" method="post" class="d-inline"
-                                      data-confirm="Remove @day.Label from your schedule?@(day.BookedCount > 0 ? $" {day.BookedCount} booking(s) will be cancelled and the patients notified." : "")">
+                                <form asp-controller="DoctorLeave" asp-action="Day" method="post" class="d-inline"
+                                      data-confirm="Report leave for @day.Label? Open slots will close and affected patients will receive alternatives or a cancellation option.">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="date" value="@day.Date" />
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">Remove day</button>
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Report leave</button>
                                 </form>
                             }
                         </td>
@@ -143,6 +153,6 @@
         <div class="dashboard-card h-100"><h3 class="h6">How slot generation works</h3><p class="text-muted mb-0">The generator looks 14 calendar days ahead in the clinic's Asia/Dhaka time zone. It skips breaks, past start times, and overlapping slots already scheduled at any hospital.</p></div>
     </div>
     <div class="col-md-6">
-        <div class="dashboard-card h-100"><h3 class="h6">Changes and existing appointments</h3><p class="text-muted mb-0">Pausing a weekly schedule stops future generation from that template; existing slots and bookings stay. <strong>Remove</strong> deletes the schedule and its future slots and cancels their bookings, and <strong>Remove day</strong> does the same for one date. Patients are notified either way.</p></div>
+        <div class="dashboard-card h-100"><h3 class="h6">Changes and existing appointments</h3><p class="text-muted mb-0">Pausing a weekly schedule stops future generation; existing slots and bookings stay. Reporting leave closes affected open slots and creates a patient decision request for each booking. Patients may choose one of three nearby alternatives or cancel without a late-cancellation penalty. Requests without a decision after 24 hours are escalated to an administrator.</p></div>
     </div>
 </div>

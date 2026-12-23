@@ -72,6 +72,9 @@ public static class DbSeeder
         await context.DoctorProfiles.Indexes.CreateOneAsync(new CreateIndexModel<DoctorProfile>(
             Builders<DoctorProfile>.IndexKeys.Ascending(p => p.LicenceNumber),
             new CreateIndexOptions { Unique = true, Name = "ux_doctorProfiles_licence" }));
+        await context.DoctorProfiles.Indexes.CreateOneAsync(new CreateIndexModel<DoctorProfile>(
+            Builders<DoctorProfile>.IndexKeys.Ascending(p => p.VerificationStatus).Ascending(p => p.LicenceExpiryDate),
+            new CreateIndexOptions { Name = "ix_doctorProfiles_verification_expiry" }));
         await context.Notifications.Indexes.CreateManyAsync(new[]
         {
             new CreateIndexModel<Notification>(
@@ -105,6 +108,20 @@ public static class DbSeeder
             new CreateIndexModel<Slot>(
                 Builders<Slot>.IndexKeys.Ascending(s => s.DoctorId).Ascending(s => s.Status).Ascending(s => s.StartUtc),
                 new CreateIndexOptions { Name = "ix_slots_doctor_status_startUtc" })
+        });
+
+        await context.DoctorLeavePeriods.Indexes.CreateOneAsync(new CreateIndexModel<DoctorLeavePeriod>(
+            Builders<DoctorLeavePeriod>.IndexKeys.Ascending(x => x.DoctorId).Ascending(x => x.StartUtc).Ascending(x => x.EndUtc),
+            new CreateIndexOptions { Unique = true, Name = "ux_doctorLeavePeriods_doctor_window" }));
+
+        await context.DoctorLeaveCases.Indexes.CreateManyAsync(new[]
+        {
+            new CreateIndexModel<DoctorLeaveCase>(Builders<DoctorLeaveCase>.IndexKeys.Ascending(x => x.AppointmentId).Ascending(x => x.OriginalStartUtc),
+                new CreateIndexOptions { Unique = true, Name = "ux_doctorLeaveCases_appointment_originalStart" }),
+            new CreateIndexModel<DoctorLeaveCase>(Builders<DoctorLeaveCase>.IndexKeys.Ascending(x => x.PatientId).Ascending(x => x.Status),
+                new CreateIndexOptions { Name = "ix_doctorLeaveCases_patient_status" }),
+            new CreateIndexModel<DoctorLeaveCase>(Builders<DoctorLeaveCase>.IndexKeys.Ascending(x => x.Status).Ascending(x => x.DeadlineUtc),
+                new CreateIndexOptions { Name = "ix_doctorLeaveCases_status_deadline" })
         });
 
         // F2: the database itself refuses a second active booking for the same patient, doctor and Dhaka day,

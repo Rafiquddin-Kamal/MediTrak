@@ -20,6 +20,7 @@ namespace MediTrack.Tests.Controllers;
 public class ScheduleChangeControllerTests
 {
     private readonly IScheduleChangeService _changes = Substitute.For<IScheduleChangeService>();
+    private readonly IDoctorLeaveService _leave = Substitute.For<IDoctorLeaveService>();
 
     private AvailabilityController Doctor()
     {
@@ -27,7 +28,7 @@ public class ScheduleChangeControllerTests
         return new AvailabilityController(
             Substitute.For<IAvailabilityManagementService>(), Substitute.For<IAvailabilityService>(),
             Substitute.For<IAvailabilityTemplateRepository>(), Substitute.For<IHospitalRepository>(),
-            Substitute.For<IDoctorProfileRepository>(), _changes, new FixedClock(Sample.Now))
+            Substitute.For<IDoctorProfileRepository>(), _changes, _leave, new FixedClock(Sample.Now))
         {
             ControllerContext = new ControllerContext { HttpContext = http },
             TempData = new TempDataDictionary(http, Substitute.For<ITempDataProvider>())
@@ -49,26 +50,26 @@ public class ScheduleChangeControllerTests
     [Fact]
     public async Task RemoveDay_passes_the_clinic_day_and_shows_the_result()
     {
-        _changes.RemoveDayAsync(default!, default).ReturnsForAnyArgs(new ScheduleChangeResult(ScheduleChangeOutcome.Success, 2, 5, "Removed."));
+        _leave.StartDayAsync(default!, default).ReturnsForAnyArgs(new DoctorLeaveResult(true, "Leave recorded."));
         var c = Doctor();
 
         var redirect = Assert.IsType<RedirectToActionResult>(await c.RemoveDay("2026-03-12", null));
 
         Assert.Equal("Index", redirect.ActionName);
-        Assert.Equal("Removed.", c.TempData["AvailabilityMessage"]);
-        await _changes.Received(1).RemoveDayAsync(Arg.Is<RecordActor>(a => a.Id == Sample.DoctorId && a.Role == Role.Doctor), new DateOnly(2026, 3, 12));
+        Assert.Equal("Leave recorded.", c.TempData["AvailabilityMessage"]);
+        await _leave.Received(1).StartDayAsync(Arg.Is<RecordActor>(a => a.Id == Sample.DoctorId && a.Role == Role.Doctor), new DateOnly(2026, 3, 12));
     }
 
     [Fact]
     public async Task RemoveDay_from_the_schedule_page_returns_there()
     {
-        _changes.RemoveDayAsync(default!, default).ReturnsForAnyArgs(new ScheduleChangeResult(ScheduleChangeOutcome.Success, Message: "Removed."));
+        _leave.StartDayAsync(default!, default).ReturnsForAnyArgs(new DoctorLeaveResult(true, "Leave recorded."));
         var c = Doctor();
 
         var redirect = Assert.IsType<RedirectToActionResult>(await c.RemoveDay("2026-03-12", "Schedule"));
 
         Assert.Equal(("Schedule", "Appointment"), (redirect.ActionName, redirect.ControllerName));
-        Assert.Equal("Removed.", c.TempData["StatusMessage"]);
+        Assert.Equal("Leave recorded.", c.TempData["StatusMessage"]);
     }
 
     [Theory]
@@ -78,13 +79,13 @@ public class ScheduleChangeControllerTests
         var c = Doctor();
         Assert.IsType<RedirectToActionResult>(await c.RemoveDay(date, null));
         Assert.NotNull(c.TempData["AvailabilityError"]);
-        await _changes.DidNotReceiveWithAnyArgs().RemoveDayAsync(default!, default);
+        await _leave.DidNotReceiveWithAnyArgs().StartDayAsync(default!, default);
     }
 
     [Fact]
     public async Task RemoveDay_does_not_redirect_to_unknown_pages()
     {
-        _changes.RemoveDayAsync(default!, default).ReturnsForAnyArgs(new ScheduleChangeResult(ScheduleChangeOutcome.Success));
+        _leave.StartDayAsync(default!, default).ReturnsForAnyArgs(new DoctorLeaveResult(true, "Leave recorded."));
         var redirect = Assert.IsType<RedirectToActionResult>(await Doctor().RemoveDay("2026-03-12", "https://evil.example"));
         Assert.Equal("Index", redirect.ActionName);
         Assert.Null(redirect.ControllerName);
@@ -93,26 +94,28 @@ public class ScheduleChangeControllerTests
     [Fact]
     public async Task Failed_removal_is_shown_as_an_error()
     {
-        _changes.RemoveDayAsync(default!, default).ReturnsForAnyArgs(new ScheduleChangeResult(ScheduleChangeOutcome.Invalid, Message: "past"));
+        _leave.StartDayAsync(default!, default).ReturnsForAnyArgs(new DoctorLeaveResult(false, "past"));
         var c = Doctor();
         await c.RemoveDay("2026-03-01", null);
         Assert.Equal("past", c.TempData["AvailabilityError"]);
     }
 
     [Fact]
-    public async Task Removing_another_doctors_schedule_gives_404()
+    public async Task Removing_another_doctors_schedule_shows_a_not_found_error()
     {
-        _changes.RemoveWeeklyScheduleAsync(default!, default!).ReturnsForAnyArgs(new ScheduleChangeResult(ScheduleChangeOutcome.NotFound, Message: "no"));
-        Assert.IsType<NotFoundResult>(await Doctor().Remove(Sample.UnknownId));
+        _leave.StartWeeklyScheduleAsync(default!, default!).ReturnsForAnyArgs(new DoctorLeaveResult(false, "no"));
+        var controller = Doctor();
+        Assert.IsType<RedirectToActionResult>(await controller.Remove(Sample.UnknownId));
+        Assert.Equal("no", controller.TempData["AvailabilityError"]);
     }
 
     [Fact]
     public async Task Removing_a_weekly_schedule_returns_to_availability_with_the_message()
     {
-        _changes.RemoveWeeklyScheduleAsync(default!, default!).ReturnsForAnyArgs(new ScheduleChangeResult(ScheduleChangeOutcome.Success, 1, 3, "Removed schedule."));
+        _leave.StartWeeklyScheduleAsync(default!, default!).ReturnsForAnyArgs(new DoctorLeaveResult(true, "Leave recorded."));
         var c = Doctor();
         Assert.Equal("Index", Assert.IsType<RedirectToActionResult>(await c.Remove("64b0000000000000000000b1")).ActionName);
-        Assert.Equal("Removed schedule.", c.TempData["AvailabilityMessage"]);
+        Assert.Equal("Leave recorded.", c.TempData["AvailabilityMessage"]);
     }
 
     // ------------------------------------------------------------------ the notice a patient sees after logging in

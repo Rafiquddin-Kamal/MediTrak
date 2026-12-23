@@ -28,6 +28,9 @@ public interface ISlotRepository
     /// <summary>Open or Held slots of the doctor starting in (fromUtc, toUtc) become Blocked. Booked slots are not touched. Returns the count.</summary>
     Task<long> BlockUnbookedAsync(string doctorId, DateTime fromUtc, DateTime toUtc);
 
+    /// <summary>F7: blocks open/held slots whose interval overlaps a leave period.</summary>
+    Task<long> BlockUnbookedOverlappingAsync(string doctorId, DateTime fromUtc, DateTime toUtc, DateTime nowUtc);
+
     /// <summary>Deletes the template's slots starting after <paramref name="afterUtc"/> that are not Booked. Returns the count.</summary>
     Task<long> DeleteUnbookedFromTemplateAsync(string templateId, DateTime afterUtc);
 

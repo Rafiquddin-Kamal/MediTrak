@@ -32,8 +32,11 @@ public sealed class VisitStatusService : IVisitStatusService
         var appointment = await _appointments.GetByIdAsync(appointmentId);
         if (appointment is null) return new(VisitStatusOutcome.NotFound, "Appointment not found.");
         if (appointment.PatientId != actor.Id) return new(VisitStatusOutcome.AccessDenied, "You can only confirm your own appointments.");
-        if (appointment.Status != AppointmentStatus.Booked || !appointment.IsActive)
-            return new(VisitStatusOutcome.InvalidTransition, $"An appointment in {appointment.Status} status cannot be confirmed.");
+        var permission = VisitStatusPolicy.Evaluate(actor, appointment, AppointmentStatus.Confirmed);
+        if (permission != VisitTransitionDecision.Allowed)
+            return new(permission == VisitTransitionDecision.AccessDenied ? VisitStatusOutcome.AccessDenied : VisitStatusOutcome.InvalidTransition, permission == VisitTransitionDecision.AccessDenied
+                ? "You are not authorized to confirm this appointment."
+                : $"An appointment in {appointment.Status} status cannot be confirmed.");
         var now = _clock.GetUtcNow().UtcDateTime;
         if (appointment.StartUtc <= now) return new(VisitStatusOutcome.InvalidTransition, "An appointment can only be confirmed before it starts.");
         var changed = await _appointments.TryTransitionStatusAsync(appointmentId, AppointmentStatus.Booked, AppointmentStatus.Confirmed, true, now);

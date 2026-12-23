@@ -65,8 +65,8 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 | F3 | Cancellation, Rescheduling & No-Show Policy | No changes within 2 h of the start; cancellation within 24 h (but outside 2 h) is late; at most 2 reschedules; 3 no-shows or late cancellations in 30 days block booking for 7 days. | 2 | **Implemented** |
 | F4 | Smart Doctor Search & Earliest-Slot Finder | Filter by specialty, hospital, fee and date; show only verified doctors who are not on leave and have open slots; rank by earliest slot, then rating; one-click "book earliest available". | 2 | **Implemented; pending browser check** |
 | F5 | Waitlist & Auto Slot Allocation | A freed slot is offered to the first in line with a 15-minute hold, then passes to the next; accepting books the slot. | 3 | **Implemented; pending browser check** |
-| F6 | Doctor Credential Verification | Pending → Approved / Rejected (with reason) / Suspended; only Approved doctors can publish slots; an expired licence auto-suspends the doctor and flags upcoming appointments. | 3 | Not started |
-| F7 | Doctor Leave & Bulk Rescheduling | Leave flags affected appointments, notifies patients, and offers the 3 nearest alternatives or cancellation; unresolved after 24 h → escalated to Admin. | 4 | Not started |
+| F6 | Doctor Credential Verification | Admin review: Pending → Approved / Rejected (with reason) / Suspended; only Approved doctors can publish slots; expired licences auto-suspend and flag future bookings. | 3 | **Implemented; pending browser verification** |
+| F7 | Doctor Leave & Bulk Rescheduling | Leave blocks overlapping open slots, flags affected future bookings, notifies patients with up to 3 nearest valid alternatives or cancellation; unresolved after 24 h → escalated to Admin. | 4 | **Implemented; pending browser verification** |
 
 ### Module 2 – Visit & Clinical (Member 2)
 | ID | Feature | Rules / acceptance criteria | Sprint | Status |
@@ -435,10 +435,10 @@ Collection and class names are suggestions from the team's class diagram.
 | F1 | Doctor | `AvailabilityTemplate`, `Slot` (Open/Held/Booked/Blocked) | Generate slots for a limited period ahead. Generating twice must not duplicate: unique index on doctor + start. Only Approved doctors; seed demo doctors as Approved until F6. | Overlap at another hospital; back-to-back allowed; break skipped; generated twice |
 | F2 | Patient, Receptionist | `Appointment`, `AppointmentStatus` | One transaction: conditionally change the slot Open → Booked, then insert the appointment. Back the per-day rule with a unique partial index. Define all the F11 statuses now. | Two simultaneous bookings, one wins; second the same day; blocked patient; past slot |
 | F3 | Patient, Receptionist | `AppointmentService`, `AppointmentRepository`, `PatientProfileRepository` | Rescheduling updates the existing appointment and reserves/releases both slots in one transaction. The repository shares slot-release transactions with doctor schedule changes; F5 can extend the release path for waitlists. Keep the reschedule count on the appointment. | Both sides of 2 h and 24 h; third reschedule; third strike blocks; strike 31 days old ignored; block ends after 7 days |
-| F4 | Patient | `DoctorSearchService` | Unrated doctors sort last on ties. Leave has no effect until F7. "Book earliest" calls F2's service; if the slot has just gone, say so. | Each filter; unapproved doctor hidden; no open slots hidden; tie broken by rating |
+| F4 | Patient | `DoctorSearchService` | Unrated doctors sort last on ties. F7 leave periods block overlapping slots so affected times are hidden from available choices. "Book earliest" calls F2's service; if the slot has just gone, say so. | Each filter; unapproved doctor hidden; no open slots hidden; tie broken by rating |
 | F5 | Patient | `WaitlistEntry`, `WaitlistHoldWorker` | Slot becomes Held with `HeldUntil`. Accepting goes through F2's rules. The check at acceptance, not the worker, decides expiry. | First in line offered; accept at 14:59 and 15:01; passes on; empty list reopens the slot |
 | F6 | Admin, Doctor | `CredentialService`, `LicenceExpiryWorker` | Allow only listed transitions; rejection needs a reason. Use the shared notifications to flag appointments. | Invalid transition; no reason; suspended doctor cannot publish; expiry day itself |
-| F7 | Doctor, Patient, Admin | `LeaveRequest`, `LeaveService` | Block open slots in the leave period. Reuse F3's reschedule and F14's notifications. Track each appointment's resolution. | Partial overlap; fewer than 3 alternatives; escalation after 24 h; patient not penalised |
+| F7 | Doctor, Patient, Admin | `DoctorLeavePeriod`, `DoctorLeaveCase`, `DoctorLeaveService`, `DoctorLeaveEscalationWorker` | Block open/held slots overlapping a custom leave period or remove a weekly template; track each affected booking independently; patients choose up to 3 nearest valid slots or cancel without a late-cancellation strike; unresolved cases escalate after 24 h. | Partial overlap; fewer than 3 alternatives; concurrent resolution; escalation boundary; patient not penalised |
 | F8 | Doctor, Patient | built | Reference implementation. Keep its tests passing. | – |
 | F9 | Doctor, Patient, staff | `LabOrder`, `ReportFile` | Check size, extension and file signature. Store outside `wwwroot` under a generated name; serve through an action that checks `IRecordAccessPolicy`. | Renamed `.exe`; oversized file; skipped step; another patient's file URL |
 | F10 | Receptionist, Doctor, Patient | `QueueToken` | Unique token number per doctor per Dhaka day, from an atomic counter. Refresh the position with `fetch` polling. Patients see only their own details. | Simultaneous check-ins; emergency goes first; checked in twice; counter restarts next day |
@@ -740,8 +740,7 @@ so S9 could only confirm the "needs a replica set" refusal).
    the end of the 14-day booking window; today is searched from now, the last day until the window ends). An unknown hospital
    or a date outside the window gives a message, not an error page.
 3. Only doctors whose user account is active and whose profile is **Approved**, with at least one **Open** slot starting
-   **after now** that matches the filters, are shown. Held, Booked and Blocked slots do not count. Leave has no effect until F7
-   (marked in the service).
+   **after now** that matches the filters, are shown. Held, Booked and Blocked slots do not count. F7 blocks open slots overlapping doctor leave periods.
 4. **Ranking:** earliest open slot first; on a tie, rated doctors before unrated ones (`ratingCount = 0`), higher average
    first; then name, so the order is stable.
 5. **Book earliest** posts the slot the patient saw and calls F2's `BookAsync`, so the transaction, the F3 block, one booking
@@ -922,3 +921,24 @@ After applying the F10 patch, verify these in the browser against a MongoDB repl
 | MongoDB.Driver | MongoDB access from C# |
 | xunit.v3, NSubstitute (tests only) | Unit tests and test doubles |
 | Bootstrap 5.3 (CDN) | Layout and form styling |
+
+
+### F6 — Doctor Credential Verification
+
+- Newly registered doctor accounts are created with a `Pending` credential status; existing development demo doctors remain Approved for compatibility.
+- Administrators can review doctor profiles and approve, reject, or suspend credentials. Rejection and suspension require a reason, and every decision is recorded with the reviewing administrator and UTC timestamp.
+- A licence expiry date is recorded at registration. Expired Approved profiles are conditionally changed to Suspended by a hosted worker.
+- Future active Booked/Confirmed appointments are flagged in MongoDB and patients receive an in-app notification asking them to contact the clinic.
+- Appointment search, booking, waitlist acceptance, and slot generation continue to require an Approved doctor profile.
+- The application does not perform a live BMDC/medical-board lookup; the administrator is responsible for checking the submitted licence details against the issuing authority before approving.
+
+
+### F7 — Doctor Leave & Bulk Rescheduling
+
+- Doctors can report a full clinic day, a custom date/time period (including partial-day leave), or remove a weekly schedule as leave. Open and held slots overlapping a leave period are blocked; booked slots remain linked to their appointments until the patient decides.
+- Each future Booked/Confirmed appointment overlapping the leave receives one `DoctorLeaveCase`, with a 24-hour deadline and up to three nearest open slots for the same doctor. Suggestions exclude slots that conflict with the patient's other active appointments.
+- Patients can accept a suggested alternative (the existing transactional F3 reschedule path is reused, with the doctor-leave time-cutoff exception); the original leave slot remains Blocked. They can instead cancel the affected appointment without a late-cancellation strike.
+- `DoctorLeaveEscalationWorker` checks every minute and conditionally escalates unresolved cases at the 24-hour deadline, notifying active Admin accounts. Administrators can review the escalation list from the sidebar.
+- Leave periods are persisted so later slot generation cannot publish slots inside a reported absence. Leave cases are idempotent per appointment/start time and indexed by appointment, patient/status, and status/deadline.
+
+**Manual F7 verification:** report a future partial-day leave that overlaps one slot; verify that an overlapping open slot is blocked and a booked patient receives the leave notice; confirm that the patient sees up to three valid nearby alternatives; choose one and verify the appointment and both slots update; repeat and cancel instead, verifying no F3 strike; leave a case untouched for 24 hours and verify it appears in Admin → Leave escalations and an Admin notification is created. Also test a day leave and a weekly-template leave, and confirm CheckedIn/InConsultation appointments are not included.

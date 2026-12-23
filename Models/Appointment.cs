@@ -86,6 +86,14 @@ public class Appointment
     [BsonElement("cancellationReason")]
     public string? CancellationReason { get; set; }
 
+    /// <summary>F6: explains that a doctor's credential issue requires the patient to contact the clinic.</summary>
+    [BsonElement("doctorVerificationIssue")]
+    public string? DoctorVerificationIssue { get; set; }
+
+    [BsonElement("doctorVerificationFlaggedAt")]
+    [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime? DoctorVerificationFlaggedAt { get; set; }
+
     [BsonElement("updatedAt")]
     [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
     public DateTime? UpdatedAt { get; set; }

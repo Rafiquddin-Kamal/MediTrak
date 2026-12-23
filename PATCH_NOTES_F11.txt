@@ -26,3 +26,6 @@ Browser checks:
 3. Try to confirm an already Confirmed appointment (must be rejected).
 4. Create a test appointment that remains Booked, let its scheduled start pass by 15 minutes, and wait for the worker's next minute pass. It should become No-show.
 5. Check that a CheckedIn appointment is never changed to No-show.
+
+
+Superseded by `PATCH_NOTES_F11_COMPLETION.txt`: the follow-up patch adds the shared transition policy and integrates F3/F10 role checks.

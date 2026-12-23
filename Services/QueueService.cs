@@ -63,7 +63,7 @@ public sealed class QueueService : IQueueService
         var appointments = await _appointments.GetForDoctorAsync(doctorId, start, end);
         return QueueResult<IReadOnlyList<Appointment>>.Ok(appointments
             .Where(a => a.IsActive && a.ClinicDate == Today &&
-                a.Status is AppointmentStatus.Booked or AppointmentStatus.Confirmed)
+                a.Status == AppointmentStatus.Confirmed)
             .OrderBy(a => a.StartUtc).ToList());
     }
 
@@ -88,9 +88,13 @@ public sealed class QueueService : IQueueService
             return Missing<QueueToken>("Appointment not found.");
 
         var appointment = await _appointments.GetByIdAsync(appointmentId);
-        if (appointment is null || !appointment.IsActive ||
-            appointment.Status is not (AppointmentStatus.Booked or AppointmentStatus.Confirmed))
+        if (appointment is null)
             return Missing<QueueToken>("This appointment is not eligible for check-in. It may already be checked in or cancelled.");
+        var permission = VisitStatusPolicy.Evaluate(actor, appointment, AppointmentStatus.CheckedIn);
+        if (permission != VisitTransitionDecision.Allowed)
+            return permission == VisitTransitionDecision.AccessDenied
+                ? Denied<QueueToken>("Only a receptionist can check in an eligible appointment.")
+                : Missing<QueueToken>("This appointment is not eligible for check-in. It may already be checked in or cancelled.");
 
         var now = UtcNow;
         var localNow = _clinicTime.ToLocal(now);
@@ -186,8 +190,9 @@ public sealed class QueueService : IQueueService
 
     public async Task<QueueResult<QueueToken>> CallNextAsync(RecordActor actor)
     {
-        if (actor.Role != Role.Doctor)
-            return Denied<QueueToken>("Only doctors can call the next patient.");
+        if (VisitStatusPolicy.Evaluate(actor, AppointmentStatus.CheckedIn, true, null, actor.Id,
+                AppointmentStatus.InConsultation) != VisitTransitionDecision.Allowed)
+            return Denied<QueueToken>("Only the assigned doctor can start a consultation.");
 
         var result = await _queue.CallNextAsync(actor.Id, Today, UtcNow);
         if (result.Outcome == QueueWriteResult.TransactionsUnsupported)
@@ -212,6 +217,9 @@ public sealed class QueueService : IQueueService
         var token = await _queue.GetByIdAsync(tokenId);
         if (token is null || token.DoctorId != actor.Id)
             return Missing<bool>("Queue token not found.");
+        if (VisitStatusPolicy.Evaluate(actor, AppointmentStatus.InConsultation, true, token.PatientId,
+                token.DoctorId, AppointmentStatus.Completed) != VisitTransitionDecision.Allowed)
+            return Denied<bool>("Only the assigned doctor can complete this consultation.");
         var result = await _queue.CompleteAsync(tokenId, actor.Id, UtcNow);
         return result switch
         {

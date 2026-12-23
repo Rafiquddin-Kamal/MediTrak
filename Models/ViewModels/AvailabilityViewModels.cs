@@ -12,7 +12,7 @@ public sealed class AvailabilityDashboardViewModel
 }
 
 /// <summary>One upcoming clinic day on the Availability page, with a "Remove day" action unless it is already removed.</summary>
-public sealed record UpcomingDayItem(string Date, string Label, int OpenCount, int BookedCount, bool IsRemoved);
+public sealed record UpcomingDayItem(string Date, string Label, int OpenCount, int BookedCount, bool IsRemoved, bool HasBlockedSlots = false);
 
 public sealed class AvailabilityTemplateListItemViewModel
 {

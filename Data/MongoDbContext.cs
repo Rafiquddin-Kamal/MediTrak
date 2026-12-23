@@ -110,4 +110,10 @@ public class MongoDbContext
 
     public IMongoCollection<QueueCounter> QueueCounters =>
         Database.GetCollection<QueueCounter>(_settings.QueueCountersCollectionName);
+
+    public IMongoCollection<DoctorLeaveCase> DoctorLeaveCases =>
+        Database.GetCollection<DoctorLeaveCase>("doctorLeaveCases");
+
+    public IMongoCollection<DoctorLeavePeriod> DoctorLeavePeriods =>
+        Database.GetCollection<DoctorLeavePeriod>("doctorLeavePeriods");
 }

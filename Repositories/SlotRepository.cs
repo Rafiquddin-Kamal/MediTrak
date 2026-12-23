@@ -60,6 +60,15 @@ public sealed class SlotRepository : ISlotRepository
         return result.ModifiedCount;
     }
 
+    public async Task<long> BlockUnbookedOverlappingAsync(string doctorId, DateTime fromUtc, DateTime toUtc, DateTime nowUtc)
+    {
+        var result = await _slots.UpdateManyAsync(
+            s => s.DoctorId == doctorId && (s.Status == SlotStatus.Open || s.Status == SlotStatus.Held) &&
+                 s.StartUtc > nowUtc && s.StartUtc < toUtc && s.EndUtc > fromUtc,
+            Builders<Slot>.Update.Set(s => s.Status, SlotStatus.Blocked).Set(s => s.HeldUntil, null)).ConfigureAwait(false);
+        return result.ModifiedCount;
+    }
+
     public async Task<long> DeleteUnbookedFromTemplateAsync(string templateId, DateTime afterUtc)
     {
         var result = await _slots.DeleteManyAsync(

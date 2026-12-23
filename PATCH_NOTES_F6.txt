@@ -1,0 +1,15 @@
+MediTrak — F6 Doctor Credential Verification
+
+Implemented
+- New doctor accounts now start in Pending status instead of being automatically approved.
+- Added medical licence expiry date and verification audit fields to DoctorProfile.
+- Added administrator review actions for Approved, Rejected, and Suspended decisions. Rejection/suspension require a reason.
+- Review writes use a conditional repository update to prevent stale concurrent decisions.
+- Added a hosted expiry worker that suspends approved doctors whose licence has expired.
+- Future active Booked/Confirmed appointments are flagged and patients are notified.
+- Existing Approved-only scheduling, search, booking, and waitlist gates remain in place.
+- Added service tests for decisions, required reasons, expired licence rejection, automatic suspension, appointment notifications, and conflicting reviews.
+
+Verification note
+- The patch was statically reviewed in this environment. The .NET SDK is not installed here, so build and test execution must be performed in the developer's Windows environment.
+- No live medical-board registry integration is included; admins must verify licence details with the issuing authority.

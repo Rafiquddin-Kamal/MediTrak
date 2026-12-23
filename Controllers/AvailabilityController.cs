@@ -20,6 +20,7 @@ public sealed class AvailabilityController : Controller
     private readonly IHospitalRepository _hospitals;
     private readonly IDoctorProfileRepository _doctors;
     private readonly IScheduleChangeService _scheduleChanges;
+    private readonly IDoctorLeaveService _doctorLeave;
     private readonly TimeProvider _clock;
 
     public AvailabilityController(
@@ -29,6 +30,7 @@ public sealed class AvailabilityController : Controller
         IHospitalRepository hospitals,
         IDoctorProfileRepository doctors,
         IScheduleChangeService scheduleChanges,
+        IDoctorLeaveService doctorLeave,
         TimeProvider clock)
     {
         _management = management;
@@ -37,6 +39,7 @@ public sealed class AvailabilityController : Controller
         _hospitals = hospitals;
         _doctors = doctors;
         _scheduleChanges = scheduleChanges;
+        _doctorLeave = doctorLeave;
         _clock = clock;
     }
 
@@ -60,7 +63,7 @@ public sealed class AvailabilityController : Controller
             UpcomingDays = (upcoming.Value ?? []).Select(d => new UpcomingDayItem(
                 d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 d.Date.ToString("dddd, dd MMM yyyy", CultureInfo.InvariantCulture),
-                d.OpenCount, d.BookedCount, d.IsRemoved)).ToList(),
+                d.OpenCount, d.BookedCount, d.IsRemoved, d.BlockedCount > 0)).ToList(),
             Templates = templates.Select(t => new AvailabilityTemplateListItemViewModel
             {
                 Id = t.Id!,
@@ -185,7 +188,7 @@ public sealed class AvailabilityController : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    // POST /Availability/RemoveDay – date is yyyy-MM-dd (clinic day). Bookings that day are cancelled and patients notified.
+    // POST /Availability/RemoveDay – report a full-day leave and create patient decisions for affected bookings.
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> RemoveDay(string date, string? returnTo)
@@ -196,28 +199,20 @@ public sealed class AvailabilityController : Controller
             return RedirectAfterChange(returnTo);
         }
 
-        var result = await _scheduleChanges.RemoveDayAsync(User.ToRecordActor(), day);
-        SetChangeMessage(result, returnTo);
+        var result = await _doctorLeave.StartDayAsync(User.ToRecordActor(), day);
+        if (returnTo == "Schedule") TempData["StatusMessage"] = result.Message;
+        else TempData[result.Succeeded ? "AvailabilityMessage" : "AvailabilityError"] = result.Message;
         return RedirectAfterChange(returnTo);
     }
 
-    // POST /Availability/Remove – deletes a weekly schedule and its future slots; bookings in them are cancelled.
+    // POST /Availability/Remove – remove a weekly template as a leave action; patients choose alternatives or cancellation.
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Remove(string id)
     {
-        var result = await _scheduleChanges.RemoveWeeklyScheduleAsync(User.ToRecordActor(), id);
-        if (result.Outcome == ScheduleChangeOutcome.NotFound) return NotFound();
-        SetChangeMessage(result, null);
+        var result = await _doctorLeave.StartWeeklyScheduleAsync(User.ToRecordActor(), id);
+        TempData[result.Succeeded ? "AvailabilityMessage" : "AvailabilityError"] = result.Message;
         return RedirectToAction(nameof(Index));
-    }
-
-    private void SetChangeMessage(ScheduleChangeResult result, string? returnTo)
-    {
-        if (returnTo == "Schedule")
-            TempData["StatusMessage"] = result.Message;
-        else
-            TempData[result.Succeeded ? "AvailabilityMessage" : "AvailabilityError"] = result.Message;
     }
 
     /// <summary>Only two known pages can be returned to, so the redirect can never leave the site.</summary>

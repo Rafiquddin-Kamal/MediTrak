@@ -28,7 +28,7 @@ public sealed class QueueServiceTests
         StartUtc = new DateTime(2026, 3, 10, 11, 0, 0, DateTimeKind.Utc),
         EndUtc = new DateTime(2026, 3, 10, 11, 30, 0, DateTimeKind.Utc),
         ClinicDate = "2026-03-10",
-        Status = AppointmentStatus.Booked,
+        Status = AppointmentStatus.Confirmed,
         IsActive = true
     };
 
@@ -88,7 +88,7 @@ public sealed class QueueServiceTests
             Id = TodayAppointment.Id, PatientId = Sample.PatientId, PatientName = "Pat One",
             DoctorId = Sample.DoctorId, DoctorName = "Dr. One", HospitalId = Sample.UnknownId,
             StartUtc = TodayAppointment.StartUtc.AddDays(1), EndUtc = TodayAppointment.EndUtc.AddDays(1),
-            ClinicDate = "2026-03-11", Status = AppointmentStatus.Booked, IsActive = true
+            ClinicDate = "2026-03-11", Status = AppointmentStatus.Confirmed, IsActive = true
         };
         _appointments.GetByIdAsync(tomorrow.Id!).Returns(tomorrow);
         var result = await _service.CheckInAsync(Receptionist, tomorrow.Id!, false);
@@ -99,6 +99,7 @@ public sealed class QueueServiceTests
     [InlineData(AppointmentStatus.Cancelled, false)]
     [InlineData(AppointmentStatus.Completed, false)]
     [InlineData(AppointmentStatus.CheckedIn, true)]
+    [InlineData(AppointmentStatus.Booked, true)]
     public async Task Inactive_or_non_bookable_appointment_is_refused(AppointmentStatus status, bool active)
     {
         var appointment = new Appointment

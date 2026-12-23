@@ -24,6 +24,8 @@ public sealed class AdminDoctorService : IAdminDoctorService
 
         if (await _profiles.GetByLicenceNumberAsync(model.LicenceNumber.Trim()) is not null)
             throw new InvalidOperationException("A doctor with this medical licence number already exists.");
+        if (model.LicenceExpiryDate is null || model.LicenceExpiryDate.Value.Date < _clock.GetUtcNow().UtcDateTime.Date)
+            throw new InvalidOperationException("Enter a valid medical licence expiry date that is today or later.");
 
         var user = await _auth.CreateUserAsync(
             model.Name, model.Email, model.Password, Role.Doctor);
@@ -35,7 +37,8 @@ public sealed class AdminDoctorService : IAdminDoctorService
             Specialty = model.Specialty.Trim(),
             LicenceNumber = model.LicenceNumber.Trim(),
             ConsultationFee = model.ConsultationFee,
-            VerificationStatus = DoctorVerificationStatus.Approved,
+            VerificationStatus = DoctorVerificationStatus.Pending,
+            LicenceExpiryDate = model.LicenceExpiryDate?.Date,
             RatingAverage = 0,
             RatingCount = 0,
             CreatedAt = now

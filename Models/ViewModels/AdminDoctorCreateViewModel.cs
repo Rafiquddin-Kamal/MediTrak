@@ -28,6 +28,11 @@ public sealed class AdminDoctorCreateViewModel
     [Display(Name = "Medical licence number")]
     public string LicenceNumber { get; set; } = string.Empty;
 
+    [Required]
+    [DataType(DataType.Date)]
+    [Display(Name = "Medical licence expiry date")]
+    public DateTime? LicenceExpiryDate { get; set; }
+
     [Range(typeof(decimal), "0", "1000000")]
     [Display(Name = "Consultation fee")]
     public decimal ConsultationFee { get; set; } = 1000m;

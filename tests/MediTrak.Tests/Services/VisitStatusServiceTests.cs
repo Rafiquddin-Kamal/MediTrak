@@ -41,6 +41,44 @@ public class VisitStatusServiceTests
     }
 
     [Fact]
+    public async Task Confirmation_returns_not_found_for_a_missing_appointment()
+    {
+        _appointments.GetByIdAsync(AppointmentId).Returns((Appointment?)null);
+
+        var result = await _service.ConfirmAsync(Sample.Patient, AppointmentId);
+
+        Assert.Equal(VisitStatusOutcome.NotFound, result.Outcome);
+        await _appointments.DidNotReceive().TryTransitionStatusAsync(Arg.Any<string>(), Arg.Any<AppointmentStatus>(),
+            Arg.Any<AppointmentStatus>(), Arg.Any<bool>(), Arg.Any<DateTime>());
+    }
+
+    [Fact]
+    public async Task Confirmation_rejects_an_appointment_that_has_already_started()
+    {
+        var appointment = Booking();
+        appointment.StartUtc = Sample.Now;
+        _appointments.GetByIdAsync(AppointmentId).Returns(appointment);
+
+        var result = await _service.ConfirmAsync(Sample.Patient, AppointmentId);
+
+        Assert.Equal(VisitStatusOutcome.InvalidTransition, result.Outcome);
+        await _appointments.DidNotReceive().TryTransitionStatusAsync(Arg.Any<string>(), Arg.Any<AppointmentStatus>(),
+            Arg.Any<AppointmentStatus>(), Arg.Any<bool>(), Arg.Any<DateTime>());
+    }
+
+    [Fact]
+    public async Task Confirmation_rejects_an_inactive_booking()
+    {
+        var appointment = Booking();
+        appointment.IsActive = false;
+        _appointments.GetByIdAsync(AppointmentId).Returns(appointment);
+
+        var result = await _service.ConfirmAsync(Sample.Patient, AppointmentId);
+
+        Assert.Equal(VisitStatusOutcome.InvalidTransition, result.Outcome);
+    }
+
+    [Fact]
     public async Task Another_patient_cannot_confirm_the_booking()
     {
         _appointments.GetByIdAsync(AppointmentId).Returns(Booking());

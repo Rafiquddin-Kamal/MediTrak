@@ -1,0 +1,21 @@
+MediTrak — F7 Doctor Leave & Bulk Rescheduling
+
+Included:
+- DoctorLeaveCase collection and repository, with unique-per-appointment-and-original-start and deadline/status indexes.
+- Persisted DoctorLeavePeriod windows and doctor leave by full clinic day, custom partial-day date/time range, or weekly schedule removal. Slot generation skips persisted leave windows, including when slots are generated after leave was reported.
+- Open/Held slots overlapping leave are blocked; booked slots are retained until the patient decides.
+- Each future Booked/Confirmed appointment gets an idempotent leave case, up to three nearest valid same-doctor alternatives, and a 24-hour deadline. Existing slots overlapping leave are blocked; later-generated slots are also suppressed.
+- Patient leave inbox with alternative selection or cancellation. Doctor-leave rescheduling may bypass F3's two-hour cutoff; ordinary patient rescheduling still enforces it. Patient cancellations caused by doctor leave do not create late-cancellation strikes.
+- A minute worker escalates unresolved cases at 24 hours and notifies active Admin users; Admin sidebar and escalation page added.
+- Focused service/repository tests for role restrictions, past dates, partial overlap, generated-slot suppression, cutoff override, blocked original slots, cancellation without strike and escalation.
+
+Apply the ZIP into the MediTrak project root (the folder containing MediTrak.Web.csproj), preserving paths and allowing files to be replaced.
+
+Verification on Windows:
+  dotnet build .\MediTrak.Web.csproj
+  $env:MEDITRAK_TEST_MONGO = "mongodb://127.0.0.1:27017/?replicaSet=rs0"
+  dotnet test .\tests\MediTrak.Tests\MediTrak.Tests.csproj
+
+MongoDB transactions are required for accepting an alternative or cancelling an affected appointment. A replica set is required.
+
+This implementation was prepared without a .NET SDK in the patch environment. Build, xUnit, and browser verification must be performed on the Windows development machine before treating F7 as verified.

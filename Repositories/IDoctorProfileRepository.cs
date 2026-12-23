@@ -7,6 +7,10 @@ public interface IDoctorProfileRepository
 {
     Task<DoctorProfile?> GetByUserIdAsync(string userId);
     Task<DoctorProfile?> GetByLicenceNumberAsync(string licenceNumber);
+    Task<List<DoctorProfile>> GetAllAsync();
+    Task<List<DoctorProfile>> GetExpiredApprovedAsync(DateTime todayUtc);
+    Task<bool> TryUpdateVerificationAsync(string userId, DoctorVerificationStatus expectedStatus,
+        DoctorVerificationStatus newStatus, string? reason, string? reviewedByUserId, DateTime nowUtc);
     Task<List<DoctorProfile>> GetByDepartmentAsync(string departmentId, DoctorVerificationStatus? status = null);
     Task<List<DoctorProfile>> GetByVerificationStatusAsync(DoctorVerificationStatus status);
 

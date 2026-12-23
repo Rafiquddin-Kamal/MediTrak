@@ -1,63 +1,60 @@
-@model AdminDoctorCreateViewModel
-@{
-    ViewData["Title"] = "Manage Doctors";
-}
+@model DoctorManagementViewModel
+@{ ViewData["Title"] = "Doctor Credential Verification"; }
 
-<div class="row justify-content-center">
-    <div class="col-lg-8 col-xl-7">
-        <div class="glass-panel p-4">
-            <div class="eyebrow"><span class="eyebrow-dot"></span> ADMINISTRATION</div>
-            <h1 class="h3 mt-2">Register a doctor</h1>
-            <p class="text-muted">Only administrators can create doctor accounts. New doctors are approved and can configure availability after signing in.</p>
+<div class="container py-4">
+    <div class="eyebrow"><span class="eyebrow-dot"></span> ADMINISTRATION</div>
+    <h1 class="h3 mt-2">Doctor credential verification</h1>
+    <p class="text-muted">New doctor accounts remain Pending until an administrator reviews their medical licence. Only Approved doctors can publish appointment slots.</p>
+    @if (TempData["StatusMessage"] is string message) { <div class="alert alert-success" role="status">@message</div> }
+    @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger" role="alert">@error</div> }
 
-            @if (TempData["StatusMessage"] is string message)
-            {
-                <div class="alert alert-success" role="status">@message</div>
-            }
+    <section class="glass-panel p-4 mb-4">
+        <h2 class="h5">Register a doctor</h2>
+        <form asp-action="Index" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
+            <div class="row g-3">
+                <div class="col-md-6"><label asp-for="CreateDoctor.Name" class="form-label"></label><input asp-for="CreateDoctor.Name" class="form-control" /><span asp-validation-for="CreateDoctor.Name" class="text-danger small"></span></div>
+                <div class="col-md-6"><label asp-for="CreateDoctor.Email" class="form-label"></label><input asp-for="CreateDoctor.Email" class="form-control" /><span asp-validation-for="CreateDoctor.Email" class="text-danger small"></span></div>
+                <div class="col-md-6"><label asp-for="CreateDoctor.Password" class="form-label"></label><input asp-for="CreateDoctor.Password" class="form-control" /><span asp-validation-for="CreateDoctor.Password" class="text-danger small"></span></div>
+                <div class="col-md-6"><label asp-for="CreateDoctor.ConfirmPassword" class="form-label"></label><input asp-for="CreateDoctor.ConfirmPassword" class="form-control" /><span asp-validation-for="CreateDoctor.ConfirmPassword" class="text-danger small"></span></div>
+                <div class="col-md-6"><label asp-for="CreateDoctor.Specialty" class="form-label"></label><input asp-for="CreateDoctor.Specialty" class="form-control" /><span asp-validation-for="CreateDoctor.Specialty" class="text-danger small"></span></div>
+                <div class="col-md-6"><label asp-for="CreateDoctor.LicenceNumber" class="form-label"></label><input asp-for="CreateDoctor.LicenceNumber" class="form-control" /><span asp-validation-for="CreateDoctor.LicenceNumber" class="text-danger small"></span></div>
+                <div class="col-md-6"><label asp-for="CreateDoctor.LicenceExpiryDate" class="form-label"></label><input asp-for="CreateDoctor.LicenceExpiryDate" type="date" class="form-control" /><span asp-validation-for="CreateDoctor.LicenceExpiryDate" class="text-danger small"></span></div>
+                <div class="col-md-6"><label asp-for="CreateDoctor.ConsultationFee" class="form-label"></label><input asp-for="CreateDoctor.ConsultationFee" type="number" min="0" step="0.01" class="form-control" /><span asp-validation-for="CreateDoctor.ConsultationFee" class="text-danger small"></span></div>
+            </div>
+            <div class="d-flex justify-content-end mt-3"><button class="btn btn-primary" type="submit">Create Pending Doctor Account</button></div>
+        </form>
+    </section>
 
-            <form asp-action="Index" method="post">
-                <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label asp-for="Name" class="form-label"></label>
-                        <input asp-for="Name" class="form-control" autocomplete="name" />
-                        <span asp-validation-for="Name" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-6">
-                        <label asp-for="Email" class="form-label"></label>
-                        <input asp-for="Email" class="form-control" autocomplete="email" />
-                        <span asp-validation-for="Email" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-6">
-                        <label asp-for="Password" class="form-label"></label>
-                        <input asp-for="Password" class="form-control" autocomplete="new-password" />
-                        <span asp-validation-for="Password" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-6">
-                        <label asp-for="ConfirmPassword" class="form-label"></label>
-                        <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" />
-                        <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-6">
-                        <label asp-for="Specialty" class="form-label"></label>
-                        <input asp-for="Specialty" class="form-control" placeholder="e.g. Cardiology" />
-                        <span asp-validation-for="Specialty" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-6">
-                        <label asp-for="LicenceNumber" class="form-label"></label>
-                        <input asp-for="LicenceNumber" class="form-control" />
-                        <span asp-validation-for="LicenceNumber" class="text-danger small"></span>
-                    </div>
-                    <div class="col-md-6">
-                        <label asp-for="ConsultationFee" class="form-label"></label>
-                        <input asp-for="ConsultationFee" class="form-control" type="number" min="0" step="0.01" />
-                        <span asp-validation-for="ConsultationFee" class="text-danger small"></span>
-                    </div>
-                </div>
-                <div class="d-flex justify-content-end mt-4">
-                    <button type="submit" class="btn btn-primary">Create doctor account</button>
-                </div>
-            </form>
-        </div>
-    </div>
+    <section class="glass-panel p-4">
+        <h2 class="h5 mb-3">Doctor credentials</h2>
+        @if (Model.Doctors.Count == 0) { <p class="text-muted mb-0">No doctor profiles found.</p> }
+        else {
+            <div class="table-responsive"><table class="table align-middle">
+                <thead><tr><th>Doctor</th><th>Licence</th><th>Expiry</th><th>Status</th><th>Decision</th></tr></thead>
+                <tbody>
+                @foreach (var doctor in Model.Doctors) {
+                    <tr>
+                        <td><strong>@doctor.DoctorName</strong><div class="small text-muted">@doctor.Email · @doctor.Specialty</div></td>
+                        <td>@doctor.LicenceNumber</td><td>@(doctor.LicenceExpiryDate?.ToString("dd MMM yyyy") ?? "Not recorded")</td>
+                        <td><span class="badge bg-@(doctor.Status == DoctorVerificationStatus.Approved ? "success" : doctor.Status == DoctorVerificationStatus.Pending ? "warning text-dark" : "secondary")">@doctor.Status</span>@if (!string.IsNullOrWhiteSpace(doctor.Reason)) { <div class="small text-muted">@doctor.Reason</div> }</td>
+                        <td>
+                            @if (doctor.Status is DoctorVerificationStatus.Pending or DoctorVerificationStatus.Approved) {
+                                <form asp-action="Review" method="post" class="d-flex flex-column gap-2">
+                                    <input type="hidden" name="DoctorId" value="@doctor.DoctorId" />
+                                    <select name="Decision" class="form-select form-select-sm" aria-label="Verification decision">
+                                        @if (doctor.Status == DoctorVerificationStatus.Pending) { <option value="Approved">Approve</option><option value="Rejected">Reject</option> }
+                                        <option value="Suspended">Suspend</option>
+                                    </select>
+                                    <input name="Reason" class="form-control form-control-sm" maxlength="500" placeholder="Reason (required for reject/suspend)" />
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Save decision</button>
+                                </form>
+                            } else { <span class="text-muted small">No available action</span> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
 </div>

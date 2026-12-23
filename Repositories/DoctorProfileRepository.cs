@@ -17,6 +17,27 @@ public sealed class DoctorProfileRepository : IDoctorProfileRepository
     public async Task<DoctorProfile?> GetByLicenceNumberAsync(string licenceNumber) =>
         await _profiles.Find(p => p.LicenceNumber == licenceNumber.Trim()).FirstOrDefaultAsync().ConfigureAwait(false);
 
+    public Task<List<DoctorProfile>> GetAllAsync() =>
+        _profiles.Find(FilterDefinition<DoctorProfile>.Empty).SortBy(p => p.Specialty).ToListAsync();
+
+    public Task<List<DoctorProfile>> GetExpiredApprovedAsync(DateTime todayUtc) =>
+        _profiles.Find(p => p.VerificationStatus == DoctorVerificationStatus.Approved &&
+            p.LicenceExpiryDate != null && p.LicenceExpiryDate < todayUtc).ToListAsync();
+
+    public async Task<bool> TryUpdateVerificationAsync(string userId, DoctorVerificationStatus expectedStatus,
+        DoctorVerificationStatus newStatus, string? reason, string? reviewedByUserId, DateTime nowUtc)
+    {
+        var update = Builders<DoctorProfile>.Update
+            .Set(p => p.VerificationStatus, newStatus)
+            .Set(p => p.VerificationReason, string.IsNullOrWhiteSpace(reason) ? null : reason.Trim())
+            .Set(p => p.VerifiedByUserId, reviewedByUserId)
+            .Set(p => p.VerifiedAt, nowUtc)
+            .Set(p => p.UpdatedAt, nowUtc);
+        var result = await _profiles.UpdateOneAsync(
+            p => p.Id == userId && p.VerificationStatus == expectedStatus, update).ConfigureAwait(false);
+        return result.ModifiedCount == 1;
+    }
+
     public Task<List<DoctorProfile>> GetByDepartmentAsync(
         string departmentId, DoctorVerificationStatus? status = null)
     {

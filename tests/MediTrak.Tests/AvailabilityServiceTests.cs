@@ -17,13 +17,15 @@ public sealed class AvailabilityServiceTests
     private readonly IDoctorProfileRepository _doctors = Substitute.For<IDoctorProfileRepository>();
     private readonly IAvailabilityTemplateRepository _templates = Substitute.For<IAvailabilityTemplateRepository>();
     private readonly ISlotRepository _slots = Substitute.For<ISlotRepository>();
+    private readonly IDoctorLeaveRepository _leave = Substitute.For<IDoctorLeaveRepository>();
     private readonly FixedClock _clock = new(new DateTime(2026, 3, 10, 2, 0, 0, DateTimeKind.Utc)); // 08:00 Dhaka
     private readonly List<Slot> _inserted = [];
     private readonly AvailabilityService _service;
 
     public AvailabilityServiceTests()
     {
-        _service = new AvailabilityService(_users, _doctors, _templates, _slots, new ClinicTime("Asia/Dhaka"), _clock);
+        _service = new AvailabilityService(_users, _doctors, _templates, _slots, _leave, new ClinicTime("Asia/Dhaka"), _clock);
+        _leave.GetOverlappingLeavePeriodsAsync(Arg.Any<string>(), Arg.Any<DateTime>(), Arg.Any<DateTime>()).Returns([]);
         _users.GetByIdAsync(DoctorId).Returns(new User { Id = DoctorId, Name = "Dr One", Role = Role.Doctor, IsActive = true });
         _doctors.GetByUserIdAsync(DoctorId).Returns(new DoctorProfile { Id = DoctorId, VerificationStatus = DoctorVerificationStatus.Approved });
         _templates.GetActiveByDoctorAsync(DoctorId).Returns([Template(TemplateA, HospitalA, DayOfWeek.Tuesday, "09:00", "12:00", 60)]);
@@ -51,6 +53,25 @@ public sealed class AvailabilityServiceTests
     $"Outcome: {result.Outcome}; Message: {result.Message}");
         Assert.Equal(10, result.CreatedCount); // five slots on each of the two Tuesdays in the 14-day horizon
         Assert.DoesNotContain(_inserted, s => s.StartUtc == new DateTime(2026, 3, 10, 4, 0, 0, DateTimeKind.Utc));
+    }
+
+    [Fact]
+    public async Task Generation_skips_slots_overlapping_a_persisted_doctor_leave_period()
+    {
+        var template = Template(TemplateA, HospitalA, DayOfWeek.Tuesday, "09:00", "12:00", 30);
+        _templates.GetActiveByDoctorAsync(DoctorId).Returns([template]);
+        _leave.GetOverlappingLeavePeriodsAsync(DoctorId, Arg.Any<DateTime>(), Arg.Any<DateTime>()).Returns([
+            new DoctorLeavePeriod { DoctorId = DoctorId, StartUtc = new DateTime(2026, 3, 10, 3, 30, 0, DateTimeKind.Utc),
+                EndUtc = new DateTime(2026, 3, 10, 4, 30, 0, DateTimeKind.Utc) }
+        ]);
+
+        var result = await _service.GenerateSlotsAsync(DoctorId);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(10, result.CreatedCount);
+        Assert.Contains("skipped because the doctor reported leave", result.Message);
+        Assert.DoesNotContain(_inserted, slot => slot.StartUtc == new DateTime(2026, 3, 10, 3, 30, 0, DateTimeKind.Utc));
+        Assert.DoesNotContain(_inserted, slot => slot.StartUtc == new DateTime(2026, 3, 10, 4, 0, 0, DateTimeKind.Utc));
     }
 
     [Fact]
