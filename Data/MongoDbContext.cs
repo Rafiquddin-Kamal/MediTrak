@@ -111,6 +111,27 @@ public class MongoDbContext
     public IMongoCollection<QueueCounter> QueueCounters =>
         Database.GetCollection<QueueCounter>(_settings.QueueCountersCollectionName);
 
+    public IMongoCollection<Medicine> Medicines =>
+        Database.GetCollection<Medicine>(_settings.MedicinesCollectionName);
+
+    public IMongoCollection<InventoryBatch> InventoryBatches =>
+        Database.GetCollection<InventoryBatch>(_settings.InventoryBatchesCollectionName);
+
+    public IMongoCollection<StockSetting> StockSettings =>
+        Database.GetCollection<StockSetting>(_settings.StockSettingsCollectionName);
+
+    public IMongoCollection<PharmacistProfile> PharmacistProfiles =>
+        Database.GetCollection<PharmacistProfile>(_settings.PharmacistProfilesCollectionName);
+
+    public IMongoCollection<Prescription> Prescriptions =>
+        Database.GetCollection<Prescription>(_settings.PrescriptionsCollectionName);
+
+    public IMongoCollection<DrugInteraction> DrugInteractions =>
+        Database.GetCollection<DrugInteraction>(_settings.DrugInteractionsCollectionName);
+
+    public IMongoCollection<PharmacyOrder> PharmacyOrders =>
+        Database.GetCollection<PharmacyOrder>(_settings.PharmacyOrdersCollectionName);
+
     public IMongoCollection<DoctorLeaveCase> DoctorLeaveCases =>
         Database.GetCollection<DoctorLeaveCase>("doctorLeaveCases");
 

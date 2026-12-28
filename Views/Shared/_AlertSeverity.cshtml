@@ -1,0 +1,2 @@
+@model AlertSeverity
+<span class="badge @(Model == AlertSeverity.Severe ? "text-bg-danger" : Model == AlertSeverity.Moderate ? "text-bg-warning" : "text-bg-secondary")">@Model</span>

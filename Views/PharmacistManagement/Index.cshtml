@@ -1,0 +1,28 @@
+@model PharmacistManagementViewModel
+@{ ViewData["Title"] = "Pharmacists"; }
+
+<partial name="_Messages" />
+<div class="page-heading"><div><h1>Pharmacists</h1><p>A pharmacist manages only the stock of the pharmacy assigned here.</p></div></div>
+<section class="dashboard-card p-4">
+    @if (Model.Pharmacists.Count == 0)
+    {
+        <p class="text-muted mb-0">There are no pharmacist accounts.</p>
+    }
+    @foreach (var p in Model.Pharmacists)
+    {
+        <form asp-action="Assign" method="post" class="row g-2 align-items-center mb-3">
+            <input type="hidden" name="userId" value="@p.UserId" />
+            <div class="col-md-5"><strong>@p.Name</strong><div class="small text-muted">@p.Email</div></div>
+            <div class="col-md-5">
+                <select name="pharmacyId" class="form-select" required aria-label="Pharmacy for @p.Name">
+                    <option value="">Not assigned</option>
+                    @foreach (var pharmacy in Model.Pharmacies)
+                    {
+                        <option value="@pharmacy.Id" selected="@(pharmacy.Id == p.PharmacyId)">@pharmacy.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2"><button class="btn btn-outline-primary w-100">Assign</button></div>
+        </form>
+    }
+</section>

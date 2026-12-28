@@ -85,6 +85,10 @@ else
             <a class="primary-action mt-3" asp-controller="HealthRecord" asp-action="Patients">Open patient records <span>→</span></a>
             <a class="secondary-action mt-2" asp-controller="Appointment" asp-action="Schedule">My appointments <span>→</span></a>
         }
+        @if (User.IsInRole("Pharmacist"))
+        {
+            <a class="primary-action mt-3" asp-controller="Inventory" asp-action="Index">Open pharmacy stock <span>→</span></a>
+        }
         @if (User.IsInRole("Receptionist"))
         {
             <a class="primary-action mt-3" asp-controller="Appointment" asp-action="Book">Book for a patient <span>→</span></a>

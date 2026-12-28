@@ -1,0 +1,46 @@
+@model FillFormViewModel
+@{
+    ViewData["Title"] = "Fill prescription";
+    var p = Model.Overview!.Prescription;
+}
+
+<div class="page-heading"><div><h1>Prescription for @p.PatientName</h1><p>Written by @p.DoctorName · version @p.Version</p></div><partial name="_FillStatus" model="p.FillStatus" /></div>
+<partial name="_FormErrors" />
+
+<form asp-action="Fill" method="post">
+    <input type="hidden" name="Code" value="@p.VerificationCode" />
+    @for (var i = 0; i < Model.Overview.Items.Count; i++)
+    {
+        var (item, options) = Model.Overview.Items[i];
+        <section class="dashboard-card p-4 mb-3">
+            <h2 class="h5">@item.DisplayName</h2>
+            <p class="text-muted mb-2">@item.GenericName · @item.Form · @item.Dosage, @item.Frequency, @item.DurationDays @(item.DurationDays == 1 ? "day" : "days")</p>
+            <p>Prescribed @item.Quantity, already filled @item.Dispensed, <strong>@item.Remaining open</strong>.</p>
+            <input type="hidden" name="Lines[@i].PrescribedMedicineId" value="@item.MedicineId" />
+            @if (item.Remaining == 0) { <p class="mb-0">Completely filled.</p> }
+            else if (options.Count == 0) { <p class="mb-0 text-danger">Not in stock here, and no substitute with the same strength either.</p> }
+            else
+            {
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label for="medicine-@i" class="form-label">Hand out</label>
+                        <select id="medicine-@i" name="Lines[@i].MedicineId" class="form-select">
+                            @foreach (var o in options)
+                            {
+                                <option value="@o.MedicineId" selected="@(o.MedicineId == Model.Lines[i].MedicineId)">@(o.IsSubstitute ? "Substitute: " : "")@o.Name (@o.Available in stock)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="quantity-@i" class="form-label">Quantity</label>
+                        <input id="quantity-@i" name="Lines[@i].Quantity" type="number" min="0" max="@item.Remaining" value="@Model.Lines[i].Quantity" class="form-control" />
+                    </div>
+                </div>
+            }
+        </section>
+    }
+    <div class="d-flex gap-2">
+        @if (p.FillStatus != FillStatus.Filled) { <button class="btn btn-primary">Fill and update stock</button> }
+        <a class="btn btn-outline-secondary" asp-action="Index">Back</a>
+    </div>
+</form>

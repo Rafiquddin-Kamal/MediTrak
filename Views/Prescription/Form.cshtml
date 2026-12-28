@@ -1,0 +1,63 @@
+@model PrescriptionFormViewModel
+@{ ViewData["Title"] = Model.Id is null ? "Write prescription" : "Edit prescription"; }
+
+<div class="page-heading"><div><h1>@ViewData["Title"]</h1><p>@Model.PatientName · @Model.Diagnosis</p></div></div>
+@if (Model.Id is not null)
+{
+    <div class="alert alert-info" role="status">Saving creates version @Model.NextVersion with a new verification code. The current version stays readable.</div>
+}
+<partial name="_FormErrors" />
+
+<form asp-action="@(Model.Id is null ? "Create" : "Edit")" asp-route-id="@Model.Id" method="post" id="prescriptionForm">
+    <input type="hidden" asp-for="EncounterId" />
+    @if (Model.Alerts.Count > 0)
+    {
+        <section class="dashboard-card p-4 mb-3" aria-label="Safety alerts">
+            <div class="section-heading"><div><h2>Safety alerts</h2><p>Change the medicines, or tick each alert to confirm that you have considered it.</p></div></div>
+            @foreach (var a in Model.Alerts)
+            {
+                var id = "ack-" + a.Key.Replace('|', '-');
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" name="AcknowledgedAlerts" value="@a.Key" id="@id" checked="@Model.AcknowledgedAlerts.Contains(a.Key)" />
+                    <label class="form-check-label" for="@id"><partial name="_AlertSeverity" model="a.Severity" /> @a.Message</label>
+                </div>
+            }
+        </section>
+    }
+
+    <div id="items">
+    @for (var i = 0; i < Model.Items.Count; i++)
+    {
+        <fieldset class="dashboard-card p-4 mb-3" data-item>
+            <legend class="visually-hidden">Medicine</legend>
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <label asp-for="Items[i].MedicineId" class="form-label">Medicine</label>
+                    <select asp-for="Items[i].MedicineId" class="form-select">
+                        <option value="">Choose…</option>
+                        @foreach (var m in Model.Medicines)
+                        {
+                            <option value="@m.Id">@m.DisplayName – @m.GenericName (@m.Form)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4"><label asp-for="Items[i].Dosage" class="form-label">Dosage</label><input asp-for="Items[i].Dosage" class="form-control" maxlength="100" placeholder="e.g. 1 tablet" /></div>
+                <div class="col-md-4"><label asp-for="Items[i].Frequency" class="form-label">Frequency</label><input asp-for="Items[i].Frequency" class="form-control" maxlength="100" placeholder="e.g. 1+0+1" /></div>
+                <div class="col-md-4"><label asp-for="Items[i].DurationDays" class="form-label">Duration (days)</label><input asp-for="Items[i].DurationDays" type="number" min="1" max="365" class="form-control" /><span asp-validation-for="Items[i].DurationDays" class="text-danger small"></span></div>
+                <div class="col-md-4"><label asp-for="Items[i].Quantity" class="form-label">Quantity (units)</label><input asp-for="Items[i].Quantity" type="number" min="1" max="1000" class="form-control" /><span asp-validation-for="Items[i].Quantity" class="text-danger small"></span></div>
+                <div class="col-md-9"><label asp-for="Items[i].Instructions" class="form-label">Instructions (optional)</label><input asp-for="Items[i].Instructions" class="form-control" maxlength="300" placeholder="e.g. After food" /></div>
+                <div class="col-md-3 d-flex align-items-end"><button type="button" class="btn btn-outline-secondary w-100" data-remove>Remove</button></div>
+            </div>
+        </fieldset>
+    }
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-primary" id="addItem">Add another medicine</button>
+        <button class="btn btn-primary">Save prescription</button>
+        <a class="btn btn-outline-secondary" asp-controller="HealthRecord" asp-action="Visit" asp-route-id="@Model.EncounterId">Cancel</a>
+    </div>
+</form>
+
+@section Scripts {
+    <script src="~/js/prescription.js" asp-append-version="true"></script>
+}

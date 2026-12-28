@@ -1,0 +1,25 @@
+@model List<PrescriptionListRow>
+@{ ViewData["Title"] = "My prescriptions"; }
+
+<div class="page-heading"><div><h1>My prescriptions</h1><p>Open one to see its verification code or download it.</p></div></div>
+<section class="dashboard-card p-4">
+    @if (Model.Count == 0)
+    {
+        <p class="text-muted mb-0">You have no prescriptions yet.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th>Date</th><th>Doctor</th><th>Medicines</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var p in Model)
+                {
+                    <tr><td>@p.Date</td><td>@p.DoctorName</td><td>@p.Medicines</td><td><partial name="_FillStatus" model="p.Status" /></td>
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@p.Id" aria-label="Open prescription of @p.Date">Open</a></td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

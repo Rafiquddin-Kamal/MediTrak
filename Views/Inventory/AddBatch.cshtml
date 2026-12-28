@@ -1,0 +1,27 @@
+@model BatchFormViewModel
+@{ ViewData["Title"] = "Add batch"; }
+
+<section class="dashboard-card p-4 mx-auto" style="max-width:760px">
+    <h1 class="h4 mb-3">Add batch</h1>
+    <partial name="_FormErrors" />
+    <form asp-action="AddBatch" method="post">
+        <div class="row g-3">
+            <div class="col-12">
+                <label asp-for="MedicineId" class="form-label"></label>
+                <select asp-for="MedicineId" class="form-select" required>
+                    <option value="">Choose…</option>
+                    @foreach (var m in Model.Medicines)
+                    {
+                        <option value="@m.Id">@m.BrandName @m.Strength – @m.GenericName (@m.Form)</option>
+                    }
+                </select>
+                <span asp-validation-for="MedicineId" class="text-danger small"></span>
+                <div class="form-text">Not listed? <a asp-controller="Medicine" asp-action="Create">Add it to the catalog</a> first.</div>
+            </div>
+            <div class="col-md-4"><label asp-for="BatchNumber" class="form-label"></label><input asp-for="BatchNumber" class="form-control" maxlength="50" required /><span asp-validation-for="BatchNumber" class="text-danger small"></span></div>
+            <div class="col-md-4"><label asp-for="Quantity" class="form-label"></label><input asp-for="Quantity" type="number" min="1" max="100000" class="form-control" required /><span asp-validation-for="Quantity" class="text-danger small"></span></div>
+            <div class="col-md-4"><label asp-for="ExpiryDate" class="form-label"></label><input asp-for="ExpiryDate" type="date" asp-format="{0:yyyy-MM-dd}" class="form-control" required /><span asp-validation-for="ExpiryDate" class="text-danger small"></span></div>
+        </div>
+        <div class="d-flex gap-2 mt-4"><button class="btn btn-primary">Add batch</button><a class="btn btn-outline-secondary" asp-action="Index">Cancel</a></div>
+    </form>
+</section>

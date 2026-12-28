@@ -39,4 +39,11 @@ public class MongoDbSettings
     public string WaitlistEntriesCollectionName { get; set; } = "waitlistEntries";
     public string QueueTokensCollectionName { get; set; } = "queueTokens";
     public string QueueCountersCollectionName { get; set; } = "queueCounters";
+    public string MedicinesCollectionName { get; set; } = "medicines";
+    public string InventoryBatchesCollectionName { get; set; } = "inventoryBatches";
+    public string StockSettingsCollectionName { get; set; } = "stockSettings";
+    public string PharmacistProfilesCollectionName { get; set; } = "pharmacistProfiles";
+    public string PrescriptionsCollectionName { get; set; } = "prescriptions";
+    public string DrugInteractionsCollectionName { get; set; } = "drugInteractions";
+    public string PharmacyOrdersCollectionName { get; set; } = "pharmacyOrders";
 }

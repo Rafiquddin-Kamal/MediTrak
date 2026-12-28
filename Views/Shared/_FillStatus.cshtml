@@ -1,0 +1,7 @@
+@model FillStatus
+@switch (Model)
+{
+    case FillStatus.Filled: <span class="status-pill status-active">Filled</span> break;
+    case FillStatus.PartlyFilled: <span class="badge text-bg-warning">Partly filled</span> break;
+    default: <span class="status-pill status-inactive">Not filled</span> break;
+}

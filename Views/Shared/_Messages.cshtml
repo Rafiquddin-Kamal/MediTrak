@@ -1,0 +1,5 @@
+<partial name="_StatusMessage" />
+@if (TempData["ErrorMessage"] is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}

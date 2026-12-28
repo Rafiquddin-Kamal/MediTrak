@@ -184,6 +184,112 @@ const collections = {
     properties: { seq: { bsonType: ['int', 'long'], minimum: 1 } }
   },
 
+  // F15: the shared medicine catalog. The normalized copies serve the unique index and F16's substitutes.
+  medicines: {
+    required: ['genericName', 'brandName', 'strength', 'form', 'normalizedGenericName', 'normalizedBrandName',
+               'normalizedStrength', 'isActive', 'createdAt'],
+    properties: {
+      genericName: filledText, brandName: filledText, strength: filledText,
+      form: oneOf('Tablet', 'Capsule', 'Syrup', 'Suspension', 'Injection', 'Cream', 'Ointment', 'Drops', 'Inhaler', 'Other'),
+      normalizedGenericName: filledText, normalizedBrandName: filledText, normalizedStrength: filledText,
+      drugGroup: optional('string'),
+      isActive: bool, createdAt: date, updatedAt: optional('date')
+    }
+  },
+
+  // F17: one version of a visit's prescription. F18's acknowledged alerts and F19's dispensed units are kept inside it.
+  prescriptions: {
+    required: ['encounterId', 'version', 'isLatest', 'patientId', 'patientName', 'doctorId', 'doctorName',
+               'verificationCode', 'items', 'alerts', 'dispensedTotal', 'createdAt'],
+    properties: {
+      encounterId: id, version: { bsonType: 'int', minimum: 1 }, isLatest: bool,
+      patientId: id, patientName: filledText, doctorId: id, doctorName: filledText, verificationCode: filledText,
+      items: {
+        bsonType: 'array', minItems: 1,
+        items: {
+          bsonType: 'object',
+          required: ['medicineId', 'genericName', 'brandName', 'strength', 'form', 'dosage', 'frequency', 'durationDays', 'quantity', 'dispensed'],
+          properties: {
+            medicineId: id, genericName: filledText, brandName: filledText, strength: filledText, form: filledText,
+            dosage: filledText, frequency: filledText, durationDays: { bsonType: 'int', minimum: 1 },
+            quantity: { bsonType: 'int', minimum: 1 }, dispensed: { bsonType: 'int', minimum: 0 }, instructions: optional('string')
+          }
+        }
+      },
+      alerts: {
+        bsonType: 'array',
+        items: {
+          bsonType: 'object',
+          required: ['key', 'kind', 'severity', 'message', 'acknowledgedByDoctorId', 'acknowledgedByName', 'acknowledgedAt'],
+          properties: {
+            key: filledText, kind: oneOf('Allergy', 'Interaction'), severity: oneOf('Mild', 'Moderate', 'Severe'),
+            message: filledText, acknowledgedByDoctorId: id, acknowledgedByName: filledText, acknowledgedAt: date
+          }
+        }
+      },
+      dispensedTotal: { bsonType: 'int', minimum: 0 }, createdAt: date
+    }
+  },
+
+  // F18: one pair of generic names, in alphabetical order. The app fills it at start-up (InteractionSeeder).
+  drugInteractions: {
+    required: ['genericA', 'genericB', 'severity', 'description'],
+    properties: {
+      genericA: filledText, genericB: filledText, severity: oneOf('Mild', 'Moderate', 'Severe'), description: filledText
+    }
+  },
+
+  // F19: what one pharmacy hands out for a prescription in one go, and from which batches.
+  pharmacyOrders: {
+    required: ['prescriptionId', 'pharmacyId', 'pharmacyName', 'patientId', 'patientName', 'status', 'items',
+               'filledByUserId', 'filledByName', 'createdAt'],
+    properties: {
+      prescriptionId: id, pharmacyId: id, pharmacyName: filledText, patientId: id, patientName: filledText,
+      status: oneOf('Preparing', 'Ready', 'Collected', 'Cancelled'),
+      items: {
+        bsonType: 'array', minItems: 1,
+        items: {
+          bsonType: 'object',
+          required: ['prescribedMedicineId', 'medicineId', 'medicineName', 'quantity', 'batches'],
+          properties: {
+            prescribedMedicineId: id, medicineId: id, medicineName: filledText, quantity: { bsonType: 'int', minimum: 1 },
+            batches: {
+              bsonType: 'array', minItems: 1,
+              items: {
+                bsonType: 'object', required: ['batchId', 'batchNumber', 'quantity'],
+                properties: { batchId: id, batchNumber: filledText, quantity: { bsonType: 'int', minimum: 1 } }
+              }
+            }
+          }
+        }
+      },
+      filledByUserId: id, filledByName: filledText, createdAt: date, updatedAt: optional('date')
+    }
+  },
+
+  // F15: one batch of one medicine in one pharmacy. expiryDate is a calendar date stored as UTC midnight.
+  inventoryBatches: {
+    required: ['pharmacyId', 'medicineId', 'batchNumber', 'quantity', 'expiryDate', 'createdAt'],
+    properties: {
+      pharmacyId: id, medicineId: id, batchNumber: filledText,
+      quantity: { bsonType: 'int', minimum: 0 }, expiryDate: date, createdAt: date, updatedAt: optional('date')
+    }
+  },
+
+  // F15: the low-stock limit of one medicine in one pharmacy.
+  stockSettings: {
+    required: ['pharmacyId', 'medicineId', 'lowStockThreshold', 'updatedAt'],
+    properties: {
+      pharmacyId: id, medicineId: id, lowStockThreshold: { bsonType: 'int', minimum: 0 }, updatedAt: date
+    }
+  },
+
+  // F15: which pharmacy a pharmacist works at. _id is the users._id, like the other profiles.
+  pharmacistProfiles: {
+    required: ['pharmacyId', 'createdAt'],
+    properties: { pharmacyId: id, createdAt: date, updatedAt: optional('date') }
+  },
+
   notifications: {
     required: ['recipientUserId', 'category', 'title', 'message', 'isRead', 'createdAt'],
     properties: {
@@ -260,6 +366,29 @@ target.waitlistEntries.createIndex(
 target.waitlistEntries.createIndex(
   { doctorId: 1, clinicDate: 1, status: 1, joinedAt: 1 },
   { name: 'ix_waitlist_doctor_day_status_joinedAt' });
+
+target.medicines.createIndex(
+  { normalizedGenericName: 1, normalizedStrength: 1, normalizedBrandName: 1, form: 1 },
+  { name: 'ux_medicines_generic_strength_brand_form', unique: true });
+target.inventoryBatches.createIndex(
+  { pharmacyId: 1, medicineId: 1, batchNumber: 1 },
+  { name: 'ux_inventory_pharmacy_medicine_batch', unique: true });
+target.inventoryBatches.createIndex(
+  { pharmacyId: 1, medicineId: 1, expiryDate: 1 },
+  { name: 'ix_inventory_pharmacy_medicine_expiry' });
+target.stockSettings.createIndex(
+  { pharmacyId: 1, medicineId: 1 },
+  { name: 'ux_stockSettings_pharmacy_medicine', unique: true });
+
+target.prescriptions.createIndex({ encounterId: 1, version: 1 }, { name: 'ux_prescriptions_encounter_version', unique: true });
+target.prescriptions.createIndex({ encounterId: 1 },
+  { name: 'ux_prescriptions_encounter_latest', unique: true, partialFilterExpression: { isLatest: true } });
+target.prescriptions.createIndex({ verificationCode: 1 }, { name: 'ux_prescriptions_verificationCode', unique: true });
+target.prescriptions.createIndex({ patientId: 1, createdAt: -1 }, { name: 'ix_prescriptions_patient_createdAt' });
+target.prescriptions.createIndex({ createdAt: 1 }, { name: 'ix_prescriptions_createdAt' });
+target.drugInteractions.createIndex({ genericA: 1, genericB: 1 }, { name: 'ux_drugInteractions_pair', unique: true });
+target.pharmacyOrders.createIndex({ pharmacyId: 1, createdAt: -1 }, { name: 'ix_pharmacyOrders_pharmacy_createdAt' });
+target.pharmacyOrders.createIndex({ patientId: 1, createdAt: -1 }, { name: 'ix_pharmacyOrders_patient_createdAt' });
 
 print(`Database "${target.getName()}" is ready:`);
 for (const name of Object.keys(collections))

@@ -1,0 +1,46 @@
+@model MediTrack.Web.Services.PharmacyMatches
+@{ ViewData["Title"] = "Find a pharmacy"; }
+
+<div class="page-heading"><div><h1>Find a pharmacy</h1><p>For the prescription of @Model.Prescription.PatientName. Best match first; expired stock is not counted.</p></div></div>
+@if (Model.Pharmacies.Count == 0)
+{
+    <section class="dashboard-card p-4 mb-3"><p class="mb-0">No pharmacy has these medicines in stock at the moment.</p></section>
+}
+@foreach (var match in Model.Pharmacies)
+{
+    <section class="dashboard-card p-4 mb-3">
+        <div class="section-heading">
+            <div><h2>@match.Pharmacy.Name</h2><p>@match.Pharmacy.Address @match.Pharmacy.Phone</p></div>
+            <div class="text-end">
+                <strong>@Percent(match.ShareWithSubstitutes) available</strong>
+                @if (match.ExactShare != match.ShareWithSubstitutes) { <div class="small text-muted">@Percent(match.ExactShare) with the prescribed brands</div> }
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th>Medicine</th><th>Needed</th><th>Available</th></tr></thead>
+                <tbody>
+                @foreach (var i in match.Items)
+                {
+                    <tr>
+                        <td><strong>@i.Item.DisplayName</strong><div class="small text-muted">@i.Item.GenericName</div></td>
+                        <td>@i.Needed</td>
+                        <td>
+                            @if (i.Option is null) { <span class="text-danger">Not in stock</span> }
+                            else if (i.Option.IsSubstitute) { <span class="badge text-bg-warning">Substitute</span> <span>@i.Fillable of @i.Option.Name (same medicine and strength)</span> }
+                            else if (i.Fillable < i.Needed) { <span>Only @i.Fillable</span> }
+                            else { <span>All @i.Needed</span> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+<a class="btn btn-outline-secondary" asp-controller="Prescription" asp-action="Details" asp-route-id="@Model.Prescription.Id">‹ Back to prescription</a>
+
+@functions {
+    // Rounded down, so "100%" always means everything is available.
+    private static string Percent(decimal share) => $"{Math.Floor(share * 100)}%";
+}

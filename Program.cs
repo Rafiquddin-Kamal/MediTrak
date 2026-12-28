@@ -31,6 +31,12 @@ builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 builder.Services.AddScoped<IQueueRepository, QueueRepository>();
 builder.Services.AddScoped<IWaitlistRepository, WaitlistRepository>();
 builder.Services.AddScoped<IDoctorLeaveRepository, DoctorLeaveRepository>();
+builder.Services.AddScoped<IMedicineRepository, MedicineRepository>();   // F15
+builder.Services.AddScoped<IInventoryRepository, InventoryRepository>();   // F15
+builder.Services.AddScoped<IPharmacistProfileRepository, PharmacistProfileRepository>();   // F15
+builder.Services.AddScoped<IPrescriptionRepository, PrescriptionRepository>();   // F17
+builder.Services.AddScoped<IDrugInteractionRepository, DrugInteractionRepository>();   // F18
+builder.Services.AddScoped<IPharmacyOrderRepository, PharmacyOrderRepository>();   // F19
 
 // ---------- Business logic ----------
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
@@ -57,6 +63,23 @@ builder.Services.AddHostedService<NoShowWorker>();
 // F5 – Waitlist & Auto Slot Allocation
 builder.Services.AddScoped<IWaitlistService, WaitlistService>();
 builder.Services.AddHostedService<WaitlistHoldWorker>();
+
+// F15 – Medicine Catalog & Pharmacy Inventory
+builder.Services.AddScoped<IMedicineCatalogService, MedicineCatalogService>();
+builder.Services.AddScoped<IInventoryService, InventoryService>();
+
+// F17 – E-Prescription Management, F18 – Drug Interaction & Allergy Alerts
+builder.Services.AddScoped<IPrescriptionSafetyService, PrescriptionSafetyService>();
+builder.Services.AddScoped<IPrescriptionService, PrescriptionService>();
+builder.Services.AddSingleton<IPrescriptionPdf, PrescriptionPdf>();
+
+// F16 – Pharmacy Matching & Medicine Availability, F19 – Pharmacy Fulfilment & Order Tracking
+builder.Services.AddScoped<IPharmacyMatchingService, PharmacyMatchingService>();
+builder.Services.AddScoped<IPharmacyOrderService, PharmacyOrderService>();
+
+// F20 – Analytics & Reporting Dashboard
+builder.Services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
+builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
 
 // F8 – Patient Health Record & Medical History
 builder.Services.AddSingleton(TimeProvider.System);   // injectable clock, so the 24-hour rule can be unit-tested

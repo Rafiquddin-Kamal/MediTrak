@@ -1,0 +1,10 @@
+@{ var errors = ViewData.ModelState[string.Empty]?.Errors; }
+@if (errors is { Count: > 0 })
+{
+    <div class="alert alert-danger py-2" role="alert">
+        @foreach (var error in errors)
+        {
+            <div>@error.ErrorMessage</div>
+        }
+    </div>
+}

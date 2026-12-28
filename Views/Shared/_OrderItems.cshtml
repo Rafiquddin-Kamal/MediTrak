@@ -1,0 +1,5 @@
+@model IReadOnlyList<OrderItem>
+@foreach (var i in Model)
+{
+    <div>@i.Quantity × @i.MedicineName @if (i.MedicineId != i.PrescribedMedicineId) { <span class="badge text-bg-warning">Substitute</span> }</div>
+}

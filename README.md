@@ -82,12 +82,12 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 ### Module 3 – Prescription & Pharmacy (Member 3)
 | ID | Feature | Rules / acceptance criteria | Sprint | Status |
 |---|---|---|---|---|
-| F15 | Medicine Catalog & Pharmacy Inventory | Generic, brand, strength, form; stock by batch with expiry; low-stock alerts; expired batches cannot be dispensed. | 1 | Not started |
-| F16 | Prescription-Based Pharmacy Matching | Rank pharmacies by the share of a prescription they can fill from non-expired stock; suggest a same-generic, same-strength substitute when a brand is out of stock. | 2 | Not started |
-| F17 | E-Prescription Management | Created from a visit (dosage, frequency, duration, quantity); PDF with a verification code; edits create a new version. | 1 | Not started |
-| F18 | Drug Interaction & Allergy Alerts | Check against patient allergies (F8) and an interaction table; severity-based alert the doctor must acknowledge before saving. | 2 | Not started |
-| F19 | Prescription Fulfilment & Pharmacy Orders | Pharmacist verifies the code; partial fills allowed; stock deducted earliest-expiry-first in one transaction; order status tracked. | 3 | Not started |
-| F20 | Hospital Analytics & Reports | No-show rate, appointments by department, peak hours and top medicines for a date range; CSV/PDF export. | 4 | Not started |
+| F15 | Medicine Catalog & Pharmacy Inventory | Generic, brand, strength, form; stock by batch with expiry; low-stock alerts; expired batches cannot be dispensed. | 1 | **Done** |
+| F16 | Prescription-Based Pharmacy Matching | Rank pharmacies by the share of a prescription they can fill from non-expired stock; suggest a same-generic, same-strength substitute when a brand is out of stock. | 2 | **Done** |
+| F17 | E-Prescription Management | Created from a visit (dosage, frequency, duration, quantity); PDF with a verification code; edits create a new version. | 1 | **Done** |
+| F18 | Drug Interaction & Allergy Alerts | Check against patient allergies (F8) and an interaction table; severity-based alert the doctor must acknowledge before saving. | 2 | **Done** |
+| F19 | Prescription Fulfilment & Pharmacy Orders | Pharmacist verifies the code; partial fills allowed; stock deducted earliest-expiry-first in one transaction; order status tracked. | 3 | **Done** |
+| F20 | Hospital Analytics & Reports | No-show rate, appointments by department, peak hours and top medicines for a date range; CSV/PDF export. | 4 | **Done** |
 
 ## 1. Install the dependencies
 
@@ -308,7 +308,8 @@ Development demo accounts (created on first run, only in Development):
 | Doctor (Dr. Mushfiq, Orthopedics) | mushfiq@meditrack.local | Mushfiq@12345 |
 | Patient | patient@meditrack.local | Patient@12345 |
 | Receptionist | receptionist@meditrack.local | Receptionist@12345 |
-| Pharmacist | pharmacist@meditrack.local | Pharmacist@12345 |
+| Pharmacist (MediTrak Demo Pharmacy) | pharmacist@meditrack.local | Pharmacist@12345 |
+| Pharmacist (MediTrak Gulshan Pharmacy) | pharmacist2@meditrack.local | Pharmacist@12345 |
 
 The demo patient starts with a severe penicillin allergy and type 2 diabetes in their history. Each demo doctor gets a weekly
 schedule at MediTrak Demo Hospital the first time (only if they have none), and their slots for the next 14 days are generated
@@ -476,8 +477,8 @@ Collection and class names are suggestions from the team's class diagram.
 | F10 | How is the estimated wait calculated? Who may mark an emergency? |
 | F5 | Resolved with defaults: wait for one doctor on one fully booked day; a missed or declined offer leaves the line; patients who cannot book are skipped but keep their place; no offer unless the full 15 minutes end before the start; patients only. |
 | F4 | Resolved with team defaults: patients only; maximum fee only (inclusive); date = one exact Dhaka day; a slot taken at booking is reported, never replaced; no demo ratings; specialty = the profile's free-text `Specialty`. |
-| F18 | Can the doctor acknowledge every severity, or are the worst ones blocked outright? |
-| F15 | Who sets the low-stock threshold, and is it per medicine or per pharmacy? |
+| F18 | Built with a default, team to confirm: the doctor can acknowledge every severity; nothing is blocked outright. |
+| F15 | Built with a default, team to confirm: the pharmacist sets it, per medicine in their own pharmacy; 20 units until then. |
 
 ### 5.7 Prompt to start an agent
 
@@ -505,6 +506,8 @@ Controllers/            C – thin: check role and input, call a service, return
   AppointmentController.cs  F2: choose patient / doctor / slot, book, my appointments, doctor schedule
   WaitlistController.cs     F5: join, place in line, accept / decline an offer
   DoctorSearchController.cs F4: filter doctors, earliest slot, "book earliest"
+  MedicineController.cs, InventoryController.cs, PharmacistManagementController.cs   F15: catalog, stock, who works where
+  PharmacyMatchingController.cs F16; PrescriptionController.cs F17 + F18; PharmacyOrderController.cs F19; AnalyticsController.cs F20
   DoctorManagementController.cs, NotificationController.cs
 Models/                 M – MongoDB documents
   User.cs, Role.cs
@@ -515,6 +518,10 @@ Models/                 M – MongoDB documents
   Appointment.cs, AppointmentStatus.cs  F2 booking (all F11 statuses defined)
   WaitlistEntry.cs                   F5 one patient waiting for one doctor on one day
   DoctorSearch.cs                    F4 search criteria and results (not stored)
+  Medicine, InventoryBatch, StockSetting, PharmacistProfile   F15
+  Prescription.cs (+ PrescriptionItem)   F17 one version of a visit's prescription
+  DrugInteraction.cs (+ InteractionAlert) F18
+  PharmacyOrder.cs (+ OrderItem)     F19
   Hospital, Department, Pharmacy, DoctorProfile, PatientProfile, Notification
   ViewModels/                        LoginViewModel, HealthRecordViewModels, AvailabilityViewModels, AppointmentViewModels, ...
 Views/                  V – Razor + Bootstrap, no business rules
@@ -534,6 +541,13 @@ Services/               M – business rules
   WaitlistService           every F5 rule (join, 15-minute hold, accept, pass on, reopen)
   DoctorSearchService       every F4 rule (filters, approved + open slot only, ranking, book earliest via F2)
   ScheduleChangeService     doctor removes a day / weekly schedule: close slots, cancel bookings, notify patients
+  MedicineCatalogService, InventoryService   F15 rules
+  MedicineSubstitution      the substitute rule, shared by F16 and F19
+  PharmacyMatchingService   F16 ranking
+  PrescriptionService       F17 rules, and F18's "acknowledge before saving"
+  PrescriptionSafetyService F18 allergy and interaction check
+  PharmacyOrderService      F19 rules
+  AnalyticsService          F20 date range and rates
   ProfileService, AdminDoctorService, NotificationService
 Repositories/           M – every MongoDB query (User, Encounter, MedicalHistory, Slot, Appointment, ...)
   AppointmentRepository     F2 booking transaction (slot Open → Booked + insert appointment) and cancel transaction
@@ -542,7 +556,10 @@ Data/
   MongoConnectionCheck.cs   startup ping with clear error messages
   DbSeeder.cs               indexes + development demo data
   AppointmentIndexes.cs     names of the F2 unique indexes
-Infrastructure/         ClinicTime (UTC ↔ Asia/Dhaka), ClaimsPrincipal → RecordActor
+  InventoryIndexes.cs, PrescriptionIndexes.cs   F15 and F17–F19 indexes
+  PharmacySeeder.cs         F15 demo medicines and stock; InteractionSeeder.cs  F18 interaction table
+Infrastructure/         ClinicTime (UTC ↔ Asia/Dhaka), ClaimsPrincipal → RecordActor,
+                        PrescriptionPdf (F17), AnalyticsExport (F20 CSV and PDF), PdfDefaults (shared PDF fonts)
 Settings/MongoDbSettings.cs
 wwwroot/js/             app.js (theme, menu), login.js, health-record.js, appointments.js (F2 confirm / no double click),
                         doctor-search.js (F4: tidy filter URL, no double click)
@@ -915,10 +932,56 @@ After applying the F10 patch, verify these in the browser against a MongoDB repl
 
 **F10 defaults:** check-in opens exactly 60 minutes before the appointment and remains available until the end of that Dhaka clinic day; walk-ins are not included. Estimated wait is the number of waiting patients ahead multiplied by the checked-in appointment's slot duration. The next patient has position and estimated wait of zero. Receptionists can set emergency priority at check-in or from the check-in queue; doctors can change it while the patient is waiting.
 
+## F15–F20 – Prescription & Pharmacy (Module 3)
+
+Flow: a doctor writes a prescription from an F8 visit (F17) → the server checks allergies and interactions (F18) → the patient
+finds a pharmacy (F16) → a pharmacist enters the code and fills it from stock (F15, F19) → admins see the totals (F20).
+Editing a prescription (F17), filling and cancelling an order (F19) use transactions, so they need a **replica set** (section 2).
+
+### Defaults used where the plan was silent (team to confirm)
+
+| Feature | Default | Where |
+|---|---|---|
+| F15 | Low-stock limit 20 until a pharmacist sets one; a notification goes out when a change crosses the limit | `InventoryService.DefaultLowStockThreshold` |
+| F15 | A batch expires **on** its expiry date (Dhaka) | `InventoryBatch.IsExpired` |
+| F15 | Pharmacists and admins add medicines; only admins edit or discontinue them; admins assign each pharmacist to a pharmacy | `MedicineCatalogService`, `InventoryService` |
+| F16 | A pharmacy's share is the average over the medicines, so each medicine counts equally | `PharmacyMatchingService` |
+| F16, F19 | A substitute needs the same generic name, strength **and form**, and is offered only when the prescribed brand has no usable stock | `MedicineSubstitution` |
+| F17 | One prescription per visit; at most 20 medicines, 365 days and 1000 units each; no edits once any unit is dispensed | `PrescriptionService` |
+| F18 | Allergies are compared with the generic name, brand and drug group of a medicine; every severity can be acknowledged | `PrescriptionSafetyService` |
+| F18 | The interaction table is a **small sample for this project, not a clinically reviewed list** | `InteractionSeeder` |
+| F19 | Order status: Preparing → Ready → Collected; cancelling before collection returns the units to their batches | `PharmacyOrder.CanMove` |
+| F20 | No-show rate = no-shows ÷ (completed + no-shows); other appointment figures leave out cancelled ones; top 10 medicines by number of prescriptions | `AnalyticsService` |
+
+### Test cases (manual)
+
+| ID | Role | Action | Expected result |
+|---|---|---|---|
+| M1 | Pharmacist | Open **Pharmacy stock** | Seclo first with "Low stock"; its expired batch SEC-OLD cannot be dispensed |
+| M2 | Pharmacist | Dispense more than a batch holds | Refused with the number left; stock unchanged |
+| M3 | Pharmacist | Add a batch number that already exists for the medicine, then one with a past expiry date | Both refused with the reason |
+| M4 | Admin | Open **Pharmacists**, then **Medicine catalog** | Can assign a pharmacy; can edit and discontinue medicines |
+| M5 | Doctor | Record a visit for the demo patient → **Prescription** → Moxacil → save | Severe penicillin alert; not saved until it is ticked |
+| M6 | Doctor | Prescribe Warin and Inflam together, in either order | Severe interaction alert |
+| M7 | Doctor | Save with no medicine, then with quantity 0 | Refused both times |
+| M8 | Doctor | Edit the prescription | Version 2 with a new code; version 1 stays readable and cannot be edited |
+| M9 | Another doctor (rafiq@) | Open **Prescription** on that visit and try `/Prescription/Edit/{id}` | Can read it, cannot edit it |
+| M10 | Patient | **My prescriptions** → open → **Download PDF** | PDF with the medicines and the verification code |
+| M11 | Patient | **Find a pharmacy** for Ace 50 and Seclo 20 | Gulshan 100 %; Demo Pharmacy 80 % with Napa marked as a substitute and only 12 Seclo |
+| M12 | Pharmacist | **Fill prescriptions** with a wrong code, then with the code of version 1 | "No prescription has this code"; "The doctor replaced this prescription" |
+| M13 | Pharmacist | Fill M11's prescription with the correct code | 40 Napa from NAP-001 and 10 from NAP-002 (earliest expiry first); prescription partly filled |
+| M14 | pharmacist2@ | Enter the same code | Only 8 Seclo are still open |
+| M15 | Pharmacist | Mark the order ready; patient opens **Pharmacy orders** | Status Ready, and a notification |
+| M16 | Pharmacist | Cancel the order | The units are back in the same batches and can be filled again |
+| M17 | Admin | **Reports** with the end before the start; then a range without data | Refused with the reason; "No finished visits" instead of a rate |
+| M18 | Admin | Download CSV and PDF | Same figures as the page |
+| M19 | Any other role | Open `/Inventory`, `/PharmacyOrder`, `/Analytics` | Access denied; no link in the sidebar |
+
 ## Third-party packages
 | Package | Purpose |
 |---|---|
 | MongoDB.Driver | MongoDB access from C# |
+| QuestPDF (Community licence) | Draws the F17 prescription PDF and the F20 report PDF |
 | xunit.v3, NSubstitute (tests only) | Unit tests and test doubles |
 | Bootstrap 5.3 (CDN) | Layout and form styling |
 

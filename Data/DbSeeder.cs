@@ -1,3 +1,4 @@
+using MediTrack.Web.Infrastructure;
 using MediTrack.Web.Models;
 using MediTrack.Web.Services;
 using MongoDB.Driver;
@@ -16,6 +17,9 @@ public static class DbSeeder
         await CreateIndexesAsync(context);
         await QueueIndexes.CreateAsync(context);
         await WaitlistIndexes.CreateAsync(context);
+        await InventoryIndexes.CreateAsync(context);
+        await PrescriptionIndexes.CreateAsync(context);
+        await InteractionSeeder.SeedAsync(context);   // reference data, needed in every environment
         await RemoveLegacyPatientProfileIndexAsync(context, logger);
 
         if (!isDevelopment) return;
@@ -26,6 +30,7 @@ public static class DbSeeder
         await SeedDirectoryAsync(context, clock, logger);
         await SeedProfilesAsync(context, config, clock, logger);
         await SeedSampleHistoryAsync(context, clock, logger);
+        await PharmacySeeder.SeedAsync(context, clock, scope.ServiceProvider.GetRequiredService<ClinicTime>(), logger);
         await SeedDemoAvailabilityAsync(context, scope.ServiceProvider, clock, logger);
     }
 

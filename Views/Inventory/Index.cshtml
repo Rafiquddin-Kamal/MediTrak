@@ -1,0 +1,67 @@
+@model StockViewModel
+@{ ViewData["Title"] = "Pharmacy stock"; }
+
+<partial name="_Messages" />
+<div class="page-heading">
+    <div><h1>@Model.PharmacyName</h1><p>Batches with the earliest expiry date come first.</p></div>
+    <a class="btn btn-primary" asp-action="AddBatch">Add batch</a>
+</div>
+
+@if (Model.LowCount > 0)
+{
+    <div class="alert alert-warning" role="status"><strong>@Model.LowCount</strong> @(Model.LowCount == 1 ? "medicine is" : "medicines are") low on stock.</div>
+}
+@if (Model.Rows.Count == 0)
+{
+    <section class="dashboard-card empty-state"><h3>No stock yet</h3><p>Add the first batch your pharmacy received.</p></section>
+}
+@foreach (var row in Model.Rows)
+{
+    <section class="dashboard-card p-4 mb-3">
+        <div class="section-heading">
+            <div><h2>@row.Name @if (row.IsLow) { <span class="badge text-bg-warning ms-1">Low stock</span> }</h2><p>@row.Generic</p></div>
+            <div class="text-end"><strong>@row.Usable usable</strong>@if (row.Expired > 0) { <div class="small text-danger">@row.Expired expired</div> }</div>
+        </div>
+        @if (row.Batches.Count > 0)
+        {
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead><tr><th>Batch</th><th>Expires</th><th>Left</th><th>Dispense</th><th>Correct the count</th></tr></thead>
+                    <tbody>
+                    @foreach (var b in row.Batches)
+                    {
+                        <tr>
+                            <td><strong>@b.BatchNumber</strong></td>
+                            <td>@b.ExpiryDate @if (b.IsExpired) { <span class="badge text-bg-danger">Expired</span> }</td>
+                            <td>@b.Quantity</td>
+                            <td>
+                                @if (!b.IsExpired && b.Quantity > 0)
+                                {
+                                    <form asp-action="Dispense" asp-route-id="@b.Id" method="post" class="d-flex gap-2">
+                                        <input class="form-control form-control-sm" style="width:90px" type="number" name="quantity" min="1" max="@b.Quantity" required aria-label="Units to dispense from @b.BatchNumber" />
+                                        <button class="btn btn-sm btn-primary">Dispense</button>
+                                    </form>
+                                }
+                                else { <span class="text-muted small">Not available</span> }
+                            </td>
+                            <td>
+                                <form asp-action="Adjust" asp-route-id="@b.Id" method="post" class="d-flex gap-2">
+                                    <input type="hidden" name="expectedQuantity" value="@b.Quantity" />
+                                    <input class="form-control form-control-sm" style="width:90px" type="number" name="newQuantity" min="0" max="100000" value="@b.Quantity" required aria-label="Counted units in @b.BatchNumber" />
+                                    <button class="btn btn-sm btn-outline-secondary">Save</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <form asp-action="SetThreshold" method="post" class="d-flex flex-wrap align-items-center gap-2">
+            <input type="hidden" name="medicineId" value="@row.MedicineId" />
+            <label class="small text-muted" for="limit-@row.MedicineId">Warn when usable stock is at or below</label>
+            <input id="limit-@row.MedicineId" class="form-control form-control-sm" style="width:90px" type="number" name="threshold" min="0" max="100000" value="@row.Threshold" required />
+            <button class="btn btn-sm btn-outline-secondary">Set limit</button>
+        </form>
+    </section>
+}
