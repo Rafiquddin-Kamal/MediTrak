@@ -99,6 +99,9 @@
                     <a class="sidebar-link @(currentController == "Analytics" ? "active" : "")" asp-controller="Analytics" asp-action="Index">
                         <span class="nav-symbol">▥</span><span>Reports</span>
                     </a>
+                    <a class="sidebar-link @(currentController == "Feedback" ? "active" : "")" asp-controller="Feedback" asp-action="Index">
+                        <span class="nav-symbol">★</span><span>Moderate reviews</span>
+                    </a>
                 }
                 @if (User.IsInRole("Pharmacist"))
                 {
@@ -125,6 +128,9 @@
                     </a>
                     <a class="sidebar-link @(currentController == "Lab" ? "active" : "")" asp-controller="Lab" asp-action="Index">
                         <span class="nav-symbol">⚗</span><span>Results to review</span>
+                    </a>
+                    <a class="sidebar-link @(currentController == "Feedback" ? "active" : "")" asp-controller="Feedback" asp-action="Index">
+                        <span class="nav-symbol">★</span><span>My reviews</span>
                     </a>
                 }
                 <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Notification" ? "active" : "")" asp-controller="Notification" asp-action="Index">

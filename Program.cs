@@ -31,6 +31,7 @@ builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 builder.Services.AddScoped<IQueueRepository, QueueRepository>();
 builder.Services.AddScoped<IWaitlistRepository, WaitlistRepository>();
 builder.Services.AddScoped<IReminderRepository, ReminderRepository>();   // F14
+builder.Services.AddScoped<IFeedbackRepository, FeedbackRepository>();   // F13
 builder.Services.AddScoped<ILabOrderRepository, LabOrderRepository>();   // F9
 builder.Services.AddScoped<IReportFileStore, GridFsReportFileStore>();   // F9
 builder.Services.AddScoped<IDoctorLeaveRepository, DoctorLeaveRepository>();
@@ -66,6 +67,9 @@ builder.Services.AddHostedService<NoShowWorker>();
 // F5 – Waitlist & Auto Slot Allocation
 builder.Services.AddScoped<IWaitlistService, WaitlistService>();
 builder.Services.AddHostedService<WaitlistHoldWorker>();
+
+// F13 – Patient Feedback & Ratings
+builder.Services.AddScoped<IFeedbackService, FeedbackService>();
 
 // F14 – Appointment Confirmation & Reminders
 builder.Services.AddScoped<IReminderService, ReminderService>();

@@ -48,6 +48,7 @@ public class MongoDbSettings
     public string DrugInteractionsCollectionName { get; set; } = "drugInteractions";
     public string AccessConsentsCollectionName { get; set; } = "accessConsents";
     public string AccessLogsCollectionName { get; set; } = "accessLogs";
+    public string FeedbackCollectionName { get; set; } = "feedback";
     public string LabOrdersCollectionName { get; set; } = "labOrders";
     public string PharmacyOrdersCollectionName { get; set; } = "pharmacyOrders";
 }

@@ -102,6 +102,9 @@ public class MongoDbContext
     public IMongoCollection<Appointment> Appointments =>
         Database.GetCollection<Appointment>(_settings.AppointmentsCollectionName);
 
+    public IMongoCollection<Feedback> Feedback =>
+        Database.GetCollection<Feedback>(_settings.FeedbackCollectionName);
+
     public IMongoCollection<LabOrder> LabOrders =>
         Database.GetCollection<LabOrder>(_settings.LabOrdersCollectionName);
 

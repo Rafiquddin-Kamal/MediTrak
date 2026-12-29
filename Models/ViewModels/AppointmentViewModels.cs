@@ -112,7 +112,7 @@ public sealed record AppointmentItem(
     string BookedBy,
     string? Note = null,
     bool CanConfirm = false, bool CanCancel = false, bool CanReschedule = false, string? VerificationWarning = null,
-    string? ConfirmationNote = null);
+    string? ConfirmationNote = null, bool CanReview = false, int? MyRating = null);
 
 /// <summary>Unread "Appointment cancelled" notifications shown at the top of every page for a patient.</summary>
 public sealed class CancellationNoticesViewModel

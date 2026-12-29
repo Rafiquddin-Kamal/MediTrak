@@ -20,13 +20,16 @@ public class AppointmentController : Controller
     private readonly ClinicTime _clinicTime;
     private readonly TimeProvider _time;
     private readonly IVisitStatusService _visitStatus;
+    private readonly IFeedbackService _feedback;
 
-    public AppointmentController(IAppointmentService appointments, ClinicTime clinicTime, TimeProvider time, IVisitStatusService visitStatus)
+    public AppointmentController(IAppointmentService appointments, ClinicTime clinicTime, TimeProvider time, IVisitStatusService visitStatus,
+        IFeedbackService feedback)
     {
         _appointments = appointments;
         _clinicTime = clinicTime;
         _time = time;
         _visitStatus = visitStatus;
+        _feedback = feedback;
     }
 
     private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
@@ -179,12 +182,17 @@ public class AppointmentController : Controller
             return ShowProblem(result);
 
         var now = UtcNow;
+        var ratings = await _feedback.GetMyRatingsAsync(actor);   // F13
         return View(new AppointmentListViewModel
         {
             PatientId = PatientIdFor(actor, patient.Value!),
             PatientName = patient.Value!.Name,
             Upcoming = result.Value!.Where(a => a.IsActive && a.EndUtc > now).OrderBy(a => a.StartUtc).Select(ToItem).ToList(),
-            Past = result.Value!.Where(a => !a.IsActive || a.EndUtc <= now).OrderByDescending(a => a.StartUtc).Select(ToItem).ToList()
+            Past = result.Value!.Where(a => !a.IsActive || a.EndUtc <= now).OrderByDescending(a => a.StartUtc).Select(a => ToItem(a) with
+            {
+                CanReview = actor.Role == Role.Patient && a.Status == AppointmentStatus.Completed && !ratings.ContainsKey(a.Id!),
+                MyRating = ratings.TryGetValue(a.Id!, out var rating) ? rating : null
+            }).ToList()
         });
     }
 

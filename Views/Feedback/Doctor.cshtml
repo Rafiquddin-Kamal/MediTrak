@@ -1,0 +1,19 @@
+@model DoctorReviewsViewModel
+@{ ViewData["Title"] = Model.IsOwn ? "My reviews" : "Reviews"; }
+
+<div class="page-heading"><div><h1>@(Model.IsOwn ? "My reviews" : $"Reviews of {Model.DoctorName}")</h1><p>@Model.Summary. Reviews come from patients after a completed visit and do not show their names.</p></div></div>
+<section class="dashboard-card p-4">
+    @if (Model.Reviews.Count == 0) { <p class="text-muted mb-0">No reviews@(Model.Page > 1 ? " on this page" : " yet").</p> }
+    @foreach (var r in Model.Reviews)
+    {
+        <article class="border-bottom py-3">
+            <partial name="_Stars" model="r.Rating" /> <span class="small text-muted">@r.Date</span>
+            @if (r.Comment is not null) { <p class="notes text-break mb-0 mt-1">@r.Comment</p> }
+        </article>
+    }
+    <div class="d-flex gap-2 mt-3">
+        @if (Model.Page > 1) { <a class="btn btn-sm btn-outline-secondary" asp-action="Doctor" asp-route-id="@Model.DoctorId" asp-route-listPage="@(Model.Page - 1)">‹ Newer</a> }
+        @if (Model.HasMore) { <a class="btn btn-sm btn-outline-secondary" asp-action="Doctor" asp-route-id="@Model.DoctorId" asp-route-listPage="@(Model.Page + 1)">Older ›</a> }
+    </div>
+</section>
+@if (User.IsInRole("Patient")) { <a class="btn btn-outline-secondary mt-3" asp-controller="DoctorSearch" asp-action="Index">‹ Find a doctor</a> }

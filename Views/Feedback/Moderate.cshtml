@@ -1,0 +1,36 @@
+@model ModerationViewModel
+@{ ViewData["Title"] = "Moderate reviews"; }
+
+<partial name="_Messages" />
+<div class="page-heading"><div><h1>Moderate reviews</h1><p>Hide a review that is abusive or shares private details. Hidden reviews do not count towards the doctor's rating.</p></div></div>
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><a class="nav-link @(Model.Hidden ? "" : "active")" asp-action="Moderate" asp-route-hidden="false">Visible</a></li>
+    <li class="nav-item"><a class="nav-link @(Model.Hidden ? "active" : "")" asp-action="Moderate" asp-route-hidden="true">Hidden</a></li>
+</ul>
+<section class="dashboard-card p-4">
+    @if (Model.Reviews.Count == 0) { <p class="text-muted mb-0">No @(Model.Hidden ? "hidden" : "visible") reviews@(Model.Page > 1 ? " on this page" : "").</p> }
+    @foreach (var r in Model.Reviews)
+    {
+        <article class="border-bottom py-3">
+            <div><partial name="_Stars" model="r.Rating" /> <strong>@r.DoctorName</strong> <span class="small text-muted">by @r.PatientName, @r.Date</span></div>
+            <p class="notes text-break my-1">@(r.Comment ?? "(no comment)")</p>
+            @if (r.History is not null) { <p class="small text-muted text-break mb-1">@r.History</p> }
+            @if (Model.Hidden)
+            {
+                <form asp-action="Restore" method="post"><input type="hidden" name="id" value="@r.Id" /><button class="btn btn-sm btn-outline-primary">Restore</button></form>
+            }
+            else
+            {
+                <form asp-action="Hide" method="post" class="d-flex flex-wrap gap-2">
+                    <input type="hidden" name="id" value="@r.Id" />
+                    <input name="reason" class="form-control form-control-sm" style="max-width:360px" minlength="5" maxlength="300" placeholder="Reason, sent to the patient" aria-label="Reason for hiding" required />
+                    <button class="btn btn-sm btn-outline-danger">Hide</button>
+                </form>
+            }
+        </article>
+    }
+    <div class="d-flex gap-2 mt-3">
+        @if (Model.Page > 1) { <a class="btn btn-sm btn-outline-secondary" asp-action="Moderate" asp-route-hidden="@Model.Hidden" asp-route-listPage="@(Model.Page - 1)">‹ Newer</a> }
+        @if (Model.HasMore) { <a class="btn btn-sm btn-outline-secondary" asp-action="Moderate" asp-route-hidden="@Model.Hidden" asp-route-listPage="@(Model.Page + 1)">Older ›</a> }
+    </div>
+</section>

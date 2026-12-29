@@ -106,7 +106,7 @@
                         <div class="doctor-meta">
                             <strong>@doctor.Name</strong>
                             <small>@doctor.Specialty · @doctor.Fee fee</small>
-                            <small class="@(doctor.IsRated ? "search-rating" : "")">@doctor.RatingLabel</small>
+                            <small class="@(doctor.IsRated ? "search-rating" : "")">@if (doctor.IsRated) { <a asp-controller="Feedback" asp-action="Doctor" asp-route-id="@doctor.DoctorId" aria-label="Reviews of @doctor.Name">@doctor.RatingLabel</a> } else { @doctor.RatingLabel }</small>
                         </div>
                         <div class="search-earliest">
                             <small>EARLIEST</small>

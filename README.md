@@ -7,7 +7,7 @@ prescribe, and pharmacists fill the prescriptions, across a small network of hos
 ([Windows](#windows) · [macOS](#macos)) · [2. Connect to MongoDB](#2-connect-to-the-mongodb-cluster) · [3. Run](#3-run) ·
 [4. Tests](#4-unit-tests) · [5. Instructions for AI agents](#5-instructions-for-ai-agents) ·
 [Project structure](#folder-structure-and-mvc-mapping) · [F8 reference](#f8--patient-health-record--medical-history) ·
-[F2 reference](#f2--online-appointment-booking) · [F4 reference](#f4--smart-doctor-search--earliest-slot-finder) · [F5 reference](#f5--waitlist--auto-slot-allocation) · [F9 reference](#f9--lab-test-ordering--result-review) · [F14 reference](#f14--appointment-confirmation--reminders) · [Next: F10 plan](#next-feature--f10-queue--token-management)
+[F2 reference](#f2--online-appointment-booking) · [F4 reference](#f4--smart-doctor-search--earliest-slot-finder) · [F5 reference](#f5--waitlist--auto-slot-allocation) · [F9 reference](#f9--lab-test-ordering--result-review) · [F13 reference](#f13--patient-feedback--ratings) · [F14 reference](#f14--appointment-confirmation--reminders) · [Next: F10 plan](#next-feature--f10-queue--token-management)
 
 ## The 20 features
 
@@ -76,7 +76,7 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 | F10 | Queue & Token Management | Token at check-in; live queue position and estimated wait; emergency priority. | 1 | **Implemented; pending local verification** |
 | F11 | Visit Status Tracking | Booked → Confirmed → Checked-in → In Consultation → Completed / Cancelled / No-show; patient confirmation; automatic no-show 15 minutes after start for appointments not checked in. | 2 | **Core implemented; remaining transitions pending** |
 | F12 | Record Access Consent & Audit Log | Patient grants or revokes a doctor's access; every record view is checked and logged; the patient sees the log. | 2 | **Implemented; pending browser check** |
-| F13 | Patient Feedback & Ratings | Only after a Completed visit; one review per visit; admin moderation; doctor's average rating recalculated. | 4 | Not started |
+| F13 | Patient Feedback & Ratings | Only after a Completed visit; one review per visit; admin moderation; doctor's average rating recalculated. | 4 | **Implemented; pending browser check** |
 | F14 | Appointment Confirmation & Reminders | A 24 h reminder asks the patient to confirm; unconfirmed 2 h before the start → auto-cancel and slot to waitlist (F5); reminders cancelled when the appointment changes; in-app inbox. | 3 | **Implemented; pending browser check** |
 
 ### Module 3 – Prescription & Pharmacy (Member 3)
@@ -505,6 +505,7 @@ Controllers/            C – thin: check role and input, call a service, return
   AvailabilityController.cs F1: weekly schedules, slot generation; F2: remove a day or a weekly schedule
   AppointmentController.cs  F2: choose patient / doctor / slot, book, my appointments, doctor schedule
   RecordAccessController.cs F12: consent page and access log (patient), emergency form (doctor)
+  FeedbackController.cs     F13: review a visit, a doctor's reviews, admin moderation
   LabController.cs          F9: order tests, reception worklist, result files, review
   WaitlistController.cs     F5: join, place in line, accept / decline an offer
   DoctorSearchController.cs F4: filter doctors, earliest slot, "book earliest"
@@ -520,6 +521,7 @@ Models/                 M – MongoDB documents
   Appointment.cs, AppointmentStatus.cs  F2 booking (all F11 statuses defined)
   AccessConsent.cs, AccessLog.cs     F12 decision per patient and doctor; one entry per record view
   WaitlistEntry.cs                   F5 one patient waiting for one doctor on one day
+  Feedback.cs                        F13 one review per completed appointment
   LabOrder.cs (+ ReportFile)         F9 one lab test or outside report
   Reminder.cs                        F14 one request to confirm per appointment start time
   DoctorSearch.cs                    F4 search criteria and results (not stored)
@@ -545,6 +547,7 @@ Services/               M – business rules
   AppointmentService        every F2 rule (open future slot, approved doctor, block, one per doctor per day, overlaps)
   BookingRules              F2 rules 2–5, shared by a normal booking and an accepted waitlist offer (F5)
   WaitlistService           every F5 rule (join, 15-minute hold, accept, pass on, reopen)
+  FeedbackService           every F13 rule (who may review, moderation)
   LabService, ReportFileRules   F9 rules: steps and roles; accepted files
   ReminderService           every F14 rule (reminder, who must confirm, automatic cancellation); run by ReminderWorker
   DoctorSearchService       every F4 rule (filters, approved + open slot only, ranking, book earliest via F2)
@@ -1012,6 +1015,35 @@ allows the new access log entry. If the older validators are installed and this 
 | L6 | Patient | **Upload an outside report** and choose a doctor | That doctor finds it under **Results to review** |
 | L7 | Patient | Remove the doctor's access, then the doctor opens the result | 403; shown as "Refused" in the access log |
 | L8 | Another patient, receptionist | Open `/Lab/Report/{id}` of that result | Refused |
+
+## F13 – Patient Feedback & Ratings
+
+**Status: implemented; pending browser check.** Rules are in `FeedbackService`.
+
+1. Only the patient of a **Completed** appointment can review it, once: 1 to 5 stars and an optional comment. A review cannot be edited.
+2. A review counts and is visible straight away. Patients, doctors and admins can read it.
+3. Doctors and other patients do not see who wrote it. Admins do.
+4. An admin can **hide** a review with a written reason and **restore** it. The patient is told both times. A hidden review does not count.
+5. The doctor's `ratingAverage` and `ratingCount` (used by F4) are recalculated from the visible reviews in the same transaction as every new,
+   hidden or restored review. If the last review is hidden, the doctor is unrated again.
+
+Reviewing needs MongoDB transactions, so a **replica set** (section 2).
+
+**MongoDB collection:** `feedback`. Run `database/setup-database.js` again to add its validator; the app creates the indexes.
+
+**Tests:** `Services/FeedbackServiceTests`, `Repositories/FeedbackRepositoryTests`, `Controllers/FeedbackControllerTests`.
+
+### Test cases (manual)
+
+| ID | Role | Action | Expected result |
+|---|---|---|---|
+| R1 | Patient | Open **My appointments** after a visit was completed (F10), choose **Review visit** | Form for that visit; other visits have no such button |
+| R2 | Patient | Send 4 stars with a comment, then open the same link again | "Your rating ★★★★☆" in the list; then "already reviewed" |
+| R3 | Another patient | Open **Find a doctor** and the doctor's rating | The review without a name |
+| R4 | Doctor | Open **My reviews** | The review without a name |
+| R5 | Admin | **Moderate reviews**: hide it with a reason | Moves to **Hidden**; the doctor's rating changes; the patient is told the reason |
+| R6 | Admin | Restore it | Visible and counted again |
+| R7 | Patient | Open the review link of another patient's visit, or of one that is not completed | Refused |
 
 ## F14 – Appointment Confirmation & Reminders
 

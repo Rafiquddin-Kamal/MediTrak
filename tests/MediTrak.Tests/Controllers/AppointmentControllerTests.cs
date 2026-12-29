@@ -27,10 +27,12 @@ public class AppointmentControllerTests
             .Returns(AppointmentResult<User>.Ok(Sample.PatientUser()));
     }
 
+    private readonly IFeedbackService _feedback = Substitute.For<IFeedbackService>();
+
     private AppointmentController As(RecordActor actor)
     {
         var http = new DefaultHttpContext { User = Sample.Principal(actor) };
-        return new AppointmentController(_service, new ClinicTime("Asia/Dhaka"), _clock, _visitStatus)
+        return new AppointmentController(_service, new ClinicTime("Asia/Dhaka"), _clock, _visitStatus, _feedback)
         {
             ControllerContext = new ControllerContext { HttpContext = http },
             TempData = new TempDataDictionary(http, Substitute.For<ITempDataProvider>()),
@@ -290,6 +292,24 @@ public class AppointmentControllerTests
 
         Assert.Equal("Cancelled", item.Status);
         Assert.Equal(cancelled.CancellationReason, item.Note);
+    }
+
+    [Fact]   // F13
+    public async Task Only_a_completed_visit_without_a_review_can_be_reviewed()
+    {
+        Appointment Visit(string id, AppointmentStatus status, int daysAgo)
+        {
+            var a = Booked(Sample.Now.AddDays(-daysAgo), active: false);
+            (a.Id, a.Status) = (id, status);
+            return a;
+        }
+        _service.GetPatientAppointmentsAsync(Arg.Any<RecordActor>(), null).Returns(AppointmentResult<IReadOnlyList<Appointment>>.Ok(
+            [Visit("new", AppointmentStatus.Completed, 1), Visit("rated", AppointmentStatus.Completed, 2), Visit("missed", AppointmentStatus.NoShow, 3)]));
+        _feedback.GetMyRatingsAsync(Arg.Any<RecordActor>()).Returns(new Dictionary<string, int> { ["rated"] = 4 });
+
+        var past = Model<AppointmentListViewModel>(await As(Sample.Patient).Mine(null)).Past;
+
+        Assert.Equal([(true, null), (false, 4), (false, null)], past.Select(i => (i.CanReview, i.MyRating)));
     }
 
     [Fact]

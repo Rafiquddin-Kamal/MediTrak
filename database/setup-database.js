@@ -153,6 +153,17 @@ const collections = {
     }
   },
 
+  // F13: one patient review per completed appointment.
+  feedback: {
+    required: ['appointmentId', 'patientId', 'patientName', 'doctorId', 'doctorName', 'rating', 'isHidden', 'createdAt'],
+    properties: {
+      appointmentId: id, patientId: id, patientName: text, doctorId: id, doctorName: text,
+      rating: { bsonType: 'int', minimum: 1, maximum: 5 }, comment: optional('string'), createdAt: date,
+      isHidden: bool, hiddenReason: optional('string'),
+      moderatedByUserId: optional('objectId'), moderatedByName: optional('string'), moderatedAt: optional('date')
+    }
+  },
+
   // F9: one lab test or outside report. The files are in GridFS (labReports.files and labReports.chunks).
   labOrders: {
     required: ['source', 'status', 'patientId', 'patientName', 'doctorId', 'doctorName', 'testName', 'testKey', 'createdAt'],
@@ -402,6 +413,11 @@ target.appointments.createIndex(
 target.appointments.createIndex({ patientId: 1, startUtc: 1 }, { name: 'ix_appointments_patient_startUtc' });
 target.appointments.createIndex({ doctorId: 1, startUtc: 1 }, { name: 'ix_appointments_doctor_startUtc' });
 target.appointments.createIndex({ status: 1, isActive: 1, startUtc: 1 }, { name: 'ix_appointments_status_isActive_startUtc' });
+
+target.feedback.createIndex({ appointmentId: 1 }, { name: 'ux_feedback_appointment', unique: true });
+target.feedback.createIndex({ doctorId: 1, isHidden: 1, createdAt: -1 }, { name: 'ix_feedback_doctor_isHidden_createdAt' });
+target.feedback.createIndex({ patientId: 1 }, { name: 'ix_feedback_patient' });
+target.feedback.createIndex({ isHidden: 1, createdAt: -1 }, { name: 'ix_feedback_isHidden_createdAt' });
 
 target.labOrders.createIndex({ encounterId: 1, testKey: 1 },
   { name: 'ux_labOrders_encounter_test', unique: true, partialFilterExpression: { source: 'Ordered' } });

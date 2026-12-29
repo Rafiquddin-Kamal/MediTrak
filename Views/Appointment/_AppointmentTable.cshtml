@@ -28,6 +28,14 @@
                 </td>
                 <td class="text-end">
                     <div class="d-flex flex-wrap justify-content-end gap-1">
+                        @if (item.CanReview)
+                        {
+                            <a asp-controller="Feedback" asp-action="Create" asp-route-appointmentId="@item.Id" class="btn btn-sm btn-outline-primary">Review visit</a>
+                        }
+                        @if (item.MyRating is { } rating)
+                        {
+                            <span class="small text-muted">Your rating <partial name="_Stars" model="rating" /></span>
+                        }
                         @if (item.CanConfirm)
                         {
                             <form asp-controller="Appointment" asp-action="Confirm" method="post">

@@ -1,0 +1,25 @@
+@model FeedbackFormViewModel
+@{ ViewData["Title"] = "Review your visit"; string[] words = ["", "Very poor", "Poor", "Average", "Good", "Excellent"]; }
+
+<section class="dashboard-card p-4 mx-auto" style="max-width:760px">
+    <h1 class="h4 mb-1">Review your visit</h1>
+    <p class="text-muted">@Model.DoctorName · @Model.VisitDate</p>
+    <partial name="_FormErrors" />
+    <form asp-action="Create" method="post">
+        <input type="hidden" asp-for="AppointmentId" />
+        <fieldset class="mb-3">
+            <legend class="form-label fs-6">Your rating</legend>
+            @for (var i = 5; i >= 1; i--)
+            {
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="Rating" id="rating-@i" value="@i" checked="@(Model.Rating == i)" required />
+                    <label class="form-check-label" for="rating-@i"><partial name="_Stars" model="i" /> @words[i]</label>
+                </div>
+            }
+        </fieldset>
+        <label asp-for="Comment" class="form-label">Comment (optional)</label>
+        <textarea asp-for="Comment" class="form-control" rows="4" maxlength="1000"></textarea>
+        <div class="form-text">Other patients and the doctor can read this, without your name. Do not write private health details. You cannot change it later.</div>
+        <div class="d-flex gap-2 mt-3"><button class="btn btn-primary">Send review</button><a class="btn btn-outline-secondary" asp-controller="Appointment" asp-action="Mine">Cancel</a></div>
+    </form>
+</section>
