@@ -93,6 +93,7 @@ public sealed class RecordAccessController : Controller
         {
             RecordArea.HealthRecord => "Health record",
             RecordArea.HistoryEntry => "Medical history entry",
+            RecordArea.LabReport => "Lab results",
             RecordArea.EmergencyRequest => "Emergency access",
             _ => l.Area.ToString()
         },

@@ -1,0 +1,48 @@
+@model LabListViewModel
+@{ ViewData["Title"] = Model.IsOwn ? "My lab results" : "Lab results"; }
+
+<partial name="_Messages" />
+<div class="page-heading d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+        <h1>@(Model.IsOwn ? "My lab results" : $"Lab results – {Model.PatientName}")</h1>
+        <p>@(Model.EncounterId is null ? "Tests and outside reports, newest first." : $"Tests ordered at the visit of {Model.VisitDate}.")</p>
+    </div>
+    @if (Model.IsOwn) { <a class="btn btn-primary" asp-action="UploadOutside">Upload an outside report</a> }
+</div>
+
+@if (Model.CanOrder)
+{
+    <section class="dashboard-card p-4 mb-3">
+        <div class="section-heading"><h2>Order a test</h2></div>
+        <partial name="_FormErrors" />
+        <form asp-action="Order" method="post" class="row g-3 align-items-end">
+            <input type="hidden" name="encounterId" value="@Model.EncounterId" />
+            <div class="col-md-4"><label for="testName" class="form-label">Test</label><input id="testName" name="testName" value="@Model.TestName" class="form-control" maxlength="100" placeholder="e.g. Complete blood count" required /></div>
+            <div class="col-md-6"><label for="instructions" class="form-label">Instructions (optional)</label><input id="instructions" name="instructions" value="@Model.Instructions" class="form-control" maxlength="300" placeholder="e.g. Fasting sample" /><div class="form-text">Reception and the patient can read this.</div></div>
+            <div class="col-md-2"><button class="btn btn-primary w-100">Order</button></div>
+        </form>
+    </section>
+}
+
+<section class="dashboard-card p-4">
+    @if (Model.Orders.Count == 0) { <p class="text-muted mb-0">No lab tests yet.</p> }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th>Date</th><th>Test</th><th>Doctor</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var o in Model.Orders)
+                {
+                    <tr><td>@o.Date</td><td class="text-break">@o.TestName @if (o.IsOutside) { <span class="badge text-bg-light">Outside report</span> }</td><td>@o.DoctorName</td><td><partial name="_LabStatus" model="o.Status" /></td>
+                        <td class="text-end"><a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@o.Id" aria-label="Open @o.TestName of @o.Date">Open</a></td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+<div class="mt-3">
+    @if (Model.EncounterId is not null) { <a class="btn btn-outline-secondary" asp-controller="HealthRecord" asp-action="Visit" asp-route-id="@Model.EncounterId">‹ Back to visit</a> }
+    else { <a class="btn btn-outline-secondary" asp-controller="HealthRecord" asp-action="Record" asp-route-id="@Model.PatientId">‹ Health record</a> }
+</div>

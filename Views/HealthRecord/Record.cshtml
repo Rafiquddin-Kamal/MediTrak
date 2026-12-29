@@ -22,9 +22,14 @@
             <h1 class="h4 mb-1">@(Model.IsOwnRecord ? "My health record" : Model.PatientName)</h1>
             <div class="text-muted small">@Model.PatientName · @Model.PatientEmail</div>
         </div>
-        @if (Model.CanWrite)
+        @if (!Model.CanWrite)
+        {
+            <a class="btn btn-outline-primary" asp-controller="Lab" asp-action="Patient" asp-route-id="@Model.PatientId">Lab results</a>
+        }
+        else
         {
             <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-outline-primary" asp-controller="Lab" asp-action="Patient" asp-route-id="@Model.PatientId">Lab results</a>
                 <a class="btn btn-primary" asp-action="NewVisit" asp-route-patientId="@Model.PatientId">+ New visit</a>
                 <div class="dropdown">
                     <button class="btn btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">

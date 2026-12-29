@@ -1,0 +1,28 @@
+@using MediTrack.Web.Services
+@model OutsideReportViewModel
+@{ ViewData["Title"] = "Upload an outside report"; }
+
+<section class="dashboard-card p-4 mx-auto" style="max-width:760px">
+    <h1 class="h4 mb-3">Upload an outside report</h1>
+    @if (Model.Doctors.Count == 0)
+    {
+        <p>No doctor has access to your record yet, so nobody can review a report.</p>
+        <a class="btn btn-primary" asp-controller="RecordAccess" asp-action="Index">Give a doctor access</a>
+    }
+    else
+    {
+        <partial name="_FormErrors" />
+        <form asp-action="UploadOutside" method="post" enctype="multipart/form-data">
+            <div class="mb-3"><label asp-for="Title" class="form-label">What is it about?</label><input asp-for="Title" class="form-control" maxlength="100" placeholder="e.g. Blood sugar test" required /></div>
+            <div class="mb-3">
+                <label asp-for="DoctorId" class="form-label">Doctor who should review it</label>
+                <select asp-for="DoctorId" asp-items="@(new SelectList(Model.Doctors, "Id", "Name"))" class="form-select" required><option value="">Choose…</option></select>
+                <div class="form-text">Every doctor who has access to your record can open it.</div>
+            </div>
+            <label for="file" class="form-label">File</label>
+            <input id="file" name="file" type="file" class="form-control" accept="@ReportFileRules.Accept" required />
+            <div class="form-text">PDF, JPG or PNG, up to 5 MB. You cannot remove it afterwards.</div>
+            <div class="d-flex gap-2 mt-3"><button class="btn btn-primary">Upload</button><a class="btn btn-outline-secondary" asp-action="Index">Cancel</a></div>
+        </form>
+    }
+</section>

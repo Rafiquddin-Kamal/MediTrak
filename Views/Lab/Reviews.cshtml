@@ -1,0 +1,24 @@
+@model List<LabRow>
+@{ ViewData["Title"] = "Results to review"; }
+
+<partial name="_Messages" />
+<div class="page-heading"><div><h1>Results to review</h1><p>Results of tests you ordered, and outside reports patients sent you. Oldest first.</p></div></div>
+<section class="dashboard-card p-4">
+    @if (Model.Count == 0) { <p class="text-muted mb-0">Nothing to review.</p> }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead><tr><th>Date</th><th>Patient</th><th>Type</th><th></th></tr></thead>
+                <tbody>
+                @* The test itself is shown only after the access check on the next page (F12). *@
+                @foreach (var o in Model)
+                {
+                    <tr><td>@o.Date</td><td>@o.PatientName</td><td>@(o.IsOutside ? "Outside report" : "Lab result")</td>
+                        <td class="text-end"><a class="btn btn-sm btn-primary" asp-action="Details" asp-route-id="@o.Id" aria-label="Review result of @o.PatientName">Review</a></td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

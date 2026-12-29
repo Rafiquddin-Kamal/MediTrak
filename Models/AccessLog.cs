@@ -10,6 +10,7 @@ public enum RecordArea
     Visit,
     HistoryEntry,
     Prescription,
+    LabReport,
     EmergencyRequest
 }
 

@@ -43,6 +43,9 @@
                     <a class="sidebar-link @(currentController == "Prescription" ? "active" : "")" asp-controller="Prescription" asp-action="Index">
                         <span class="nav-symbol">℞</span><span>My prescriptions</span>
                     </a>
+                    <a class="sidebar-link @(currentController == "Lab" ? "active" : "")" asp-controller="Lab" asp-action="Index">
+                        <span class="nav-symbol">⚗</span><span>My lab results</span>
+                    </a>
                     <a class="sidebar-link @(currentController == "PharmacyOrder" ? "active" : "")" asp-controller="PharmacyOrder" asp-action="Mine">
                         <span class="nav-symbol">▣</span><span>Pharmacy orders</span>
                     </a>
@@ -70,6 +73,9 @@
                     </a>
                     <a class="sidebar-link @(currentController == "Queue" ? "active" : "")" asp-controller="Queue" asp-action="CheckIn">
                         <span class="nav-symbol">◷</span><span>Queue check-in</span>
+                    </a>
+                    <a class="sidebar-link @(currentController == "Lab" ? "active" : "")" asp-controller="Lab" asp-action="Index">
+                        <span class="nav-symbol">⚗</span><span>Lab worklist</span>
                     </a>
                 }
                 @if (User.IsInRole("Admin"))
@@ -116,6 +122,9 @@
                     </a>
                     <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "HealthRecord" ? "active" : "")" asp-controller="HealthRecord" asp-action="Patients">
                         <span class="nav-symbol">▤</span><span>Patient records</span>
+                    </a>
+                    <a class="sidebar-link @(currentController == "Lab" ? "active" : "")" asp-controller="Lab" asp-action="Index">
+                        <span class="nav-symbol">⚗</span><span>Results to review</span>
                     </a>
                 }
                 <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Notification" ? "active" : "")" asp-controller="Notification" asp-action="Index">

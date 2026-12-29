@@ -1,0 +1,8 @@
+@model LabStatus
+@switch (Model)
+{
+    case LabStatus.Ordered: <span class="badge text-bg-secondary">Ordered</span> break;
+    case LabStatus.SampleCollected: <span class="badge text-bg-info">Sample collected</span> break;
+    case LabStatus.ResultUploaded: <span class="badge text-bg-warning">Waiting for review</span> break;
+    default: <span class="badge text-bg-success">Reviewed</span> break;
+}

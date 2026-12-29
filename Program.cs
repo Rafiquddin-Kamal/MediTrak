@@ -31,6 +31,8 @@ builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 builder.Services.AddScoped<IQueueRepository, QueueRepository>();
 builder.Services.AddScoped<IWaitlistRepository, WaitlistRepository>();
 builder.Services.AddScoped<IReminderRepository, ReminderRepository>();   // F14
+builder.Services.AddScoped<ILabOrderRepository, LabOrderRepository>();   // F9
+builder.Services.AddScoped<IReportFileStore, GridFsReportFileStore>();   // F9
 builder.Services.AddScoped<IDoctorLeaveRepository, DoctorLeaveRepository>();
 builder.Services.AddScoped<IMedicineRepository, MedicineRepository>();   // F15
 builder.Services.AddScoped<IInventoryRepository, InventoryRepository>();   // F15
@@ -68,6 +70,9 @@ builder.Services.AddHostedService<WaitlistHoldWorker>();
 // F14 – Appointment Confirmation & Reminders
 builder.Services.AddScoped<IReminderService, ReminderService>();
 builder.Services.AddHostedService<ReminderWorker>();
+
+// F9 – Lab Test Ordering & Result Review
+builder.Services.AddScoped<ILabService, LabService>();
 
 // F15 – Medicine Catalog & Pharmacy Inventory
 builder.Services.AddScoped<IMedicineCatalogService, MedicineCatalogService>();

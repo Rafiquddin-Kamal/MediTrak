@@ -1,0 +1,41 @@
+@model LabDetailsViewModel
+@{ ViewData["Title"] = "Lab test"; var o = Model.Order; }
+
+<partial name="_Messages" />
+<section class="dashboard-card p-4 mx-auto" style="max-width:760px">
+    <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+        <div><h1 class="h4 mb-1 text-break">@o.TestName</h1><div class="text-muted small">@o.PatientName · @(o.IsOutside ? "outside report for" : "ordered by") @o.DoctorName</div></div>
+        <div><partial name="_LabStatus" model="o.Status" /></div>
+    </div>
+    @if (o.Instructions is not null) { <p><strong>Instructions:</strong> @o.Instructions</p> }
+
+    <ol class="list-unstyled">
+        @foreach (var s in Model.Steps)
+        {
+            <li class="mb-1 @(s.Detail is null ? "text-muted" : "")"><span aria-hidden="true">@(s.Detail is null ? "○" : "●")</span> <strong>@s.Label</strong> <span class="small">@(s.Detail ?? "not yet")</span></li>
+        }
+    </ol>
+
+    @if (Model.FileLabel is not null)
+    {
+        <p><a class="btn btn-primary" asp-action="Report" asp-route-id="@o.Id">Download the report</a> <span class="small text-muted text-break">@Model.FileLabel</span></p>
+        @if (o.Status == LabStatus.ResultUploaded && !Model.CanReview) { <div class="alert alert-info">@o.DoctorName has not reviewed this yet. Ask them before you act on it.</div> }
+    }
+    @if (Model.CanReview)
+    {
+        <hr />
+        <partial name="_FormErrors" />
+        <form asp-action="Review" method="post">
+            <input type="hidden" name="id" value="@o.Id" />
+            <label for="comment" class="form-label">Comment for the patient (optional)</label>
+            <textarea id="comment" name="comment" class="form-control mb-3" rows="3" maxlength="1000">@Model.ReviewComment</textarea>
+            <button class="btn btn-success">Mark as reviewed</button>
+        </form>
+    }
+    else if (Model.ReviewComment is not null)
+    {
+        <h2 class="h6 text-uppercase text-muted">Doctor's comment</h2>
+        <p class="notes text-break">@Model.ReviewComment</p>
+    }
+</section>
+<div class="mt-3 text-center"><a class="btn btn-outline-secondary" asp-action="Patient" asp-route-id="@Model.PatientId">‹ All lab results</a></div>

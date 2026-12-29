@@ -7,7 +7,7 @@ prescribe, and pharmacists fill the prescriptions, across a small network of hos
 ([Windows](#windows) · [macOS](#macos)) · [2. Connect to MongoDB](#2-connect-to-the-mongodb-cluster) · [3. Run](#3-run) ·
 [4. Tests](#4-unit-tests) · [5. Instructions for AI agents](#5-instructions-for-ai-agents) ·
 [Project structure](#folder-structure-and-mvc-mapping) · [F8 reference](#f8--patient-health-record--medical-history) ·
-[F2 reference](#f2--online-appointment-booking) · [F4 reference](#f4--smart-doctor-search--earliest-slot-finder) · [F5 reference](#f5--waitlist--auto-slot-allocation) · [F14 reference](#f14--appointment-confirmation--reminders) · [Next: F10 plan](#next-feature--f10-queue--token-management)
+[F2 reference](#f2--online-appointment-booking) · [F4 reference](#f4--smart-doctor-search--earliest-slot-finder) · [F5 reference](#f5--waitlist--auto-slot-allocation) · [F9 reference](#f9--lab-test-ordering--result-review) · [F14 reference](#f14--appointment-confirmation--reminders) · [Next: F10 plan](#next-feature--f10-queue--token-management)
 
 ## The 20 features
 
@@ -72,7 +72,7 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 | ID | Feature | Rules / acceptance criteria | Sprint | Status |
 |---|---|---|---|---|
 | F8 | Patient Health Record & Medical History | Per-visit notes, vitals and ICD-10 diagnosis; allergies, conditions and surgeries as a timeline; only the treating doctor can edit, only within 24 h. Allergy data feeds F18. | 1 | **Done** |
-| F9 | Lab Test Ordering & Result Review | Ordered → Sample Collected → Result Uploaded → Reviewed; PDF/image upload with type and size validation; outside reports uploaded by patients go to doctor review; access checked by F12. | 3 | Not started |
+| F9 | Lab Test Ordering & Result Review | Ordered → Sample Collected → Result Uploaded → Reviewed; PDF/image upload with type and size validation; outside reports uploaded by patients go to doctor review; access checked by F12. | 3 | **Implemented; pending browser check** |
 | F10 | Queue & Token Management | Token at check-in; live queue position and estimated wait; emergency priority. | 1 | **Implemented; pending local verification** |
 | F11 | Visit Status Tracking | Booked → Confirmed → Checked-in → In Consultation → Completed / Cancelled / No-show; patient confirmation; automatic no-show 15 minutes after start for appointments not checked in. | 2 | **Core implemented; remaining transitions pending** |
 | F12 | Record Access Consent & Audit Log | Patient grants or revokes a doctor's access; every record view is checked and logged; the patient sees the log. | 2 | **Implemented; pending browser check** |
@@ -441,7 +441,7 @@ Collection and class names are suggestions from the team's class diagram.
 | F6 | Admin, Doctor | `CredentialService`, `LicenceExpiryWorker` | Allow only listed transitions; rejection needs a reason. Use the shared notifications to flag appointments. | Invalid transition; no reason; suspended doctor cannot publish; expiry day itself |
 | F7 | Doctor, Patient, Admin | `DoctorLeavePeriod`, `DoctorLeaveCase`, `DoctorLeaveService`, `DoctorLeaveEscalationWorker` | Block open/held slots overlapping a custom leave period or remove a weekly template; track each affected booking independently; patients choose up to 3 nearest valid slots or cancel without a late-cancellation strike; unresolved cases escalate after 24 h. | Partial overlap; fewer than 3 alternatives; concurrent resolution; escalation boundary; patient not penalised |
 | F8 | Doctor, Patient | built | Reference implementation. Keep its tests passing. | – |
-| F9 | Doctor, Patient, staff | `LabOrder`, `ReportFile` | Check size, extension and file signature. Store outside `wwwroot` under a generated name; serve through an action that checks `IRecordAccessPolicy`. | Renamed `.exe`; oversized file; skipped step; another patient's file URL |
+| F9 | Doctor, Patient, staff | `LabOrder`, `ReportFile` | Check size, extension and file signature. Store in GridFS under a generated id, never in `wwwroot`; serve through an action that checks `IRecordAccessPolicy`. | Renamed `.exe`; oversized file; skipped step; another patient's file URL |
 | F10 | Receptionist, Doctor, Patient | `QueueToken` | Unique token number per doctor per Dhaka day, from an atomic counter. Refresh the position with `fetch` polling. Patients see only their own details. | Simultaneous check-ins; emergency goes first; checked in twice; counter restarts next day |
 | F11 | Receptionist, Doctor, System | `VisitStatusService`, `NoShowWorker` | One transition table and one method that changes status; route F2, F3 and F10 through it. Fill F8's `Encounter.AppointmentId`. | Every allowed and forbidden transition; grace boundary; checked-in patient never a no-show |
 | F12 | Patient, Doctor | `AccessConsent`, `AccessLog` | Replace `DefaultRecordAccessPolicy` by implementing `IRecordAccessPolicy`. Log refused views too. Seed consent for the demo doctor. | Revoked mid-session; refused view logged; patient sees only their own log |
@@ -473,7 +473,7 @@ Collection and class names are suggestions from the team's class diagram.
 | F14 | Resolved: booked 3–24 h ahead, the reminder is sent straight away; booked less than 3 h ahead, the appointment is saved as Confirmed. |
 | F11 | Which roles may make each remaining transition (cancellation and doctor-side status changes)? |
 | F12 | Resolved: an appointment gives access automatically, the patient can revoke it at any time, and an emergency override needs a written reason and is always logged. |
-| F9 | Who collects samples and uploads results (there is no lab role)? Which file size limit? |
+| F9 | Resolved: receptionists collect samples and upload results; files up to 5 MB; stored in MongoDB (GridFS), because the team shares one database. |
 | F10 | How is the estimated wait calculated? Who may mark an emergency? |
 | F5 | Resolved with defaults: wait for one doctor on one fully booked day; a missed or declined offer leaves the line; patients who cannot book are skipped but keep their place; no offer unless the full 15 minutes end before the start; patients only. |
 | F4 | Resolved with team defaults: patients only; maximum fee only (inclusive); date = one exact Dhaka day; a slot taken at booking is reported, never replaced; no demo ratings; specialty = the profile's free-text `Specialty`. |
@@ -505,6 +505,7 @@ Controllers/            C – thin: check role and input, call a service, return
   AvailabilityController.cs F1: weekly schedules, slot generation; F2: remove a day or a weekly schedule
   AppointmentController.cs  F2: choose patient / doctor / slot, book, my appointments, doctor schedule
   RecordAccessController.cs F12: consent page and access log (patient), emergency form (doctor)
+  LabController.cs          F9: order tests, reception worklist, result files, review
   WaitlistController.cs     F5: join, place in line, accept / decline an offer
   DoctorSearchController.cs F4: filter doctors, earliest slot, "book earliest"
   MedicineController.cs, InventoryController.cs, PharmacistManagementController.cs   F15: catalog, stock, who works where
@@ -519,6 +520,7 @@ Models/                 M – MongoDB documents
   Appointment.cs, AppointmentStatus.cs  F2 booking (all F11 statuses defined)
   AccessConsent.cs, AccessLog.cs     F12 decision per patient and doctor; one entry per record view
   WaitlistEntry.cs                   F5 one patient waiting for one doctor on one day
+  LabOrder.cs (+ ReportFile)         F9 one lab test or outside report
   Reminder.cs                        F14 one request to confirm per appointment start time
   DoctorSearch.cs                    F4 search criteria and results (not stored)
   Medicine, InventoryBatch, StockSetting, PharmacistProfile   F15
@@ -543,6 +545,7 @@ Services/               M – business rules
   AppointmentService        every F2 rule (open future slot, approved doctor, block, one per doctor per day, overlaps)
   BookingRules              F2 rules 2–5, shared by a normal booking and an accepted waitlist offer (F5)
   WaitlistService           every F5 rule (join, 15-minute hold, accept, pass on, reopen)
+  LabService, ReportFileRules   F9 rules: steps and roles; accepted files
   ReminderService           every F14 rule (reminder, who must confirm, automatic cancellation); run by ReminderWorker
   DoctorSearchService       every F4 rule (filters, approved + open slot only, ranking, book earliest via F2)
   ScheduleChangeService     doctor removes a day / weekly schedule: close slots, cancel bookings, notify patients
@@ -969,6 +972,46 @@ patient's code (F19) is not a record view and is not logged here.
 | A6 | Patient | Check notifications and the log | Notified; the log shows the reason |
 | A7 | Patient | Book an appointment with Dr. Mushfiq | He can open the record; after cancelling he cannot |
 | A8 | Doctor, Admin | Open `/RecordAccess` | Access denied |
+
+## F9 – Lab Test Ordering & Result Review
+
+**Status: implemented; pending browser check.** Rules are in `LabService`; accepted files are in `ReportFileRules`.
+
+**Steps:** Ordered → Sample collected → Result uploaded → Reviewed. No step can be skipped, repeated or undone; the database checks this too.
+
+| Who | May |
+|---|---|
+| Treating doctor of the visit | Order tests (each test once per visit) and review their results |
+| Receptionist | See the worklist, mark the sample as collected, upload the result. They cannot open a result |
+| Patient | See their own tests and results, also before review; upload a report from outside the clinic for a doctor who has access to their record |
+| Other doctors with access (F12) | Open results, but not review them |
+
+An outside report starts at "Result uploaded" and is reviewed by the doctor the patient chose. If the patient removes a doctor's access, that
+doctor can no longer open or review the results. Every view by a doctor or patient is in the F12 access log as "Lab results".
+
+**Files:** PDF, JPG or PNG, up to 5 MB. The extension must match the first bytes of the file, so a renamed `.exe` is refused. The files are in
+MongoDB GridFS (bucket `labReports`), not in a folder, so every computer that uses the shared database can open them. They count towards its
+storage quota. `/Lab/Report/{id}` is the only way to a file, and it is always sent as a download. Files are not scanned for viruses.
+
+**A file cannot be replaced after uploading.** The upload page shows the patient and test and warns about this.
+
+**MongoDB collections:** `labOrders`, `labReports.files`, `labReports.chunks`. Run `database/setup-database.js` again: it adds the validator and
+allows the new access log entry. If the older validators are installed and this is skipped, lab pages fail because their log entry is refused.
+
+**Tests:** `Services/LabServiceTests`, `Services/ReportFileRulesTests`, `Repositories/LabOrderRepositoryTests`, `Controllers/LabControllerTests`.
+
+### Test cases (manual)
+
+| ID | Role | Action | Expected result |
+|---|---|---|---|
+| L1 | Doctor | Open an own visit, **Lab tests**, order "Complete blood count"; order it again | Ordered; then "already ordered for this visit" |
+| L2 | Receptionist | **Lab worklist**: mark the sample as collected, upload a PDF | Moves to "Sample collected", then leaves the worklist; the doctor and the patient are notified |
+| L3 | Receptionist | Upload a renamed `.exe`, an empty file and a file over 5 MB | Each refused with the reason |
+| L4 | Patient | Open **My lab results** before the review | Can download it; the page says it is not reviewed yet |
+| L5 | Doctor | **Results to review**: open it, add a comment, mark as reviewed | Reviewed; the patient is notified and sees the comment |
+| L6 | Patient | **Upload an outside report** and choose a doctor | That doctor finds it under **Results to review** |
+| L7 | Patient | Remove the doctor's access, then the doctor opens the result | 403; shown as "Refused" in the access log |
+| L8 | Another patient, receptionist | Open `/Lab/Report/{id}` of that result | Refused |
 
 ## F14 – Appointment Confirmation & Reminders
 

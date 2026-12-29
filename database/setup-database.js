@@ -153,6 +153,25 @@ const collections = {
     }
   },
 
+  // F9: one lab test or outside report. The files are in GridFS (labReports.files and labReports.chunks).
+  labOrders: {
+    required: ['source', 'status', 'patientId', 'patientName', 'doctorId', 'doctorName', 'testName', 'testKey', 'createdAt'],
+    properties: {
+      source: oneOf('Ordered', 'Outside'), status: oneOf('Ordered', 'SampleCollected', 'ResultUploaded', 'Reviewed'),
+      patientId: id, patientName: text, doctorId: id, doctorName: text, encounterId: optional('objectId'),
+      testName: filledText, testKey: filledText, instructions: optional('string'), createdAt: date,
+      collectedAt: optional('date'), collectedByUserId: optional('objectId'), collectedByName: optional('string'),
+      file: optional('object', {
+        required: ['fileId', 'name', 'contentType', 'size', 'uploadedAt', 'uploadedByUserId', 'uploadedByName'],
+        properties: {
+          fileId: id, name: filledText, contentType: oneOf('application/pdf', 'image/jpeg', 'image/png'),
+          size: { bsonType: 'int', minimum: 1, maximum: 5242880 }, uploadedAt: date, uploadedByUserId: id, uploadedByName: text
+        }
+      }),
+      reviewedAt: optional('date'), reviewComment: optional('string')
+    }
+  },
+
   // F14: one request to confirm per appointment start time.
   reminders: {
     required: ['appointmentId', 'patientId', 'startUtc', 'status', 'attemptedAt'],
@@ -311,7 +330,7 @@ const collections = {
     required: ['patientId', 'actorId', 'actorName', 'actorRole', 'area', 'allowed', 'basis', 'at'],
     properties: {
       patientId: id, actorId: id, actorName: text, actorRole: oneOf('Patient', 'Doctor', 'Receptionist', 'Pharmacist', 'Admin'),
-      area: oneOf('HealthRecord', 'Visit', 'HistoryEntry', 'Prescription', 'EmergencyRequest'), allowed: bool,
+      area: oneOf('HealthRecord', 'Visit', 'HistoryEntry', 'Prescription', 'LabReport', 'EmergencyRequest'), allowed: bool,
       basis: oneOf('None', 'OwnRecord', 'Consent', 'Appointment', 'Emergency'), reason: optional('string'), at: date
     }
   },
@@ -383,6 +402,12 @@ target.appointments.createIndex(
 target.appointments.createIndex({ patientId: 1, startUtc: 1 }, { name: 'ix_appointments_patient_startUtc' });
 target.appointments.createIndex({ doctorId: 1, startUtc: 1 }, { name: 'ix_appointments_doctor_startUtc' });
 target.appointments.createIndex({ status: 1, isActive: 1, startUtc: 1 }, { name: 'ix_appointments_status_isActive_startUtc' });
+
+target.labOrders.createIndex({ encounterId: 1, testKey: 1 },
+  { name: 'ux_labOrders_encounter_test', unique: true, partialFilterExpression: { source: 'Ordered' } });
+target.labOrders.createIndex({ patientId: 1, createdAt: -1 }, { name: 'ix_labOrders_patient_createdAt' });
+target.labOrders.createIndex({ status: 1, createdAt: 1 }, { name: 'ix_labOrders_status_createdAt' });
+target.labOrders.createIndex({ doctorId: 1, status: 1, createdAt: 1 }, { name: 'ix_labOrders_doctor_status_createdAt' });
 
 target.reminders.createIndex({ appointmentId: 1, startUtc: 1 }, { name: 'ux_reminders_appointment_startUtc', unique: true });
 target.reminders.createIndex({ status: 1, startUtc: 1 }, { name: 'ix_reminders_status_startUtc' });
