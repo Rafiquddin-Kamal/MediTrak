@@ -137,8 +137,9 @@ public class AccountController : Controller
             new ClaimsPrincipal(identity),
             properties);
 
-        // Only redirect to local URLs (prevents open-redirect attacks).
-        if (!string.IsNullOrEmpty(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl))
+        // Only redirect to local URLs (prevents open-redirect attacks). Signing out with an expired session
+        // sends the user here with the logout address, which is POST-only, so that one goes to the dashboard.
+        if (!string.IsNullOrEmpty(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl) && !IsLogoutUrl(model.ReturnUrl))
             return LocalRedirect(model.ReturnUrl);
 
         return RedirectToAction("Index", "Home");
@@ -213,4 +214,7 @@ public class AccountController : Controller
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return RedirectToAction(nameof(Login));
     }
+
+    private bool IsLogoutUrl(string url) =>
+        string.Equals(url.Split('?', '#')[0].TrimEnd('/'), Url.Action(nameof(Logout)), StringComparison.OrdinalIgnoreCase);
 }
