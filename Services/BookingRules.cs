@@ -95,7 +95,7 @@ public sealed class BookingRules
         StartUtc = slot.StartUtc,
         EndUtc = slot.EndUtc,
         ClinicDate = ClinicDateOf(slot),
-        Status = AppointmentStatus.Booked,
+        Status = ReminderService.StatusFor(slot.StartUtc, nowUtc),   // F14
         IsActive = true,
         BookedByUserId = actor.Id,
         BookedByRole = actor.Role,

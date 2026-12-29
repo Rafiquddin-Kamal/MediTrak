@@ -305,12 +305,13 @@ public sealed class AppointmentService : IAppointmentService
         appointment.HospitalId = replacement.HospitalId;
         appointment.HospitalName = hospital?.Name ?? "Hospital";
         appointment.ClinicDate = clinicDate;
+        appointment.Status = ReminderService.StatusFor(replacement.StartUtc, now);   // F14: a new time needs a new confirmation
         var written = await _appointments.RescheduleAsync(appointment, replacement, now, blockOriginalSlot: doctorLeaveOverride);
         if (written != RescheduleWriteResult.Rescheduled)
         {
             appointment.DoctorId = previous.DoctorId; appointment.DoctorName = previous.DoctorName;
             appointment.HospitalId = previous.HospitalId; appointment.HospitalName = previous.HospitalName;
-            appointment.ClinicDate = previous.ClinicDate;
+            appointment.ClinicDate = previous.ClinicDate; appointment.Status = previous.Status;
             return written switch
             {
                 RescheduleWriteResult.TransactionsUnsupported => Fail<Appointment>(AppointmentOutcome.DatabaseUnavailable, "Rescheduling requires MongoDB transactions. Use a replica set."),
@@ -354,7 +355,7 @@ public sealed class AppointmentService : IAppointmentService
     private async Task NotifyRescheduledAsync(Appointment appointment)
     {
         await TryNotifyAppointmentPartyAsync(appointment.PatientId, "Appointment rescheduled",
-            $"Your appointment with {appointment.DoctorName} is now scheduled for {_clinicTime.Format(appointment.StartUtc)} at {appointment.HospitalName}.",
+            $"Your appointment with {appointment.DoctorName} is now scheduled for {_clinicTime.Format(appointment.StartUtc)} at {appointment.HospitalName}. {ReminderService.ConfirmationNote(appointment, _clinicTime)}",
             "/Appointment/Mine", appointment.Id);
         await TryNotifyAppointmentPartyAsync(appointment.DoctorId, "Appointment rescheduled",
             $"{appointment.PatientName}'s appointment is now scheduled for {_clinicTime.Format(appointment.StartUtc)}.",
@@ -408,7 +409,7 @@ public sealed class AppointmentService : IAppointmentService
         try
         {
             await _notifications.SendAsync(appointment.PatientId, NotificationCategory.Appointment, "Appointment booked",
-                $"Your appointment with {appointment.DoctorName} at {appointment.HospitalName} is booked for {when}.",
+                $"Your appointment with {appointment.DoctorName} at {appointment.HospitalName} is booked for {when}. {ReminderService.ConfirmationNote(appointment, _clinicTime)}",
                 "/Appointment/Mine");
             await _notifications.SendAsync(appointment.DoctorId, NotificationCategory.Appointment, "New appointment",
                 $"{appointment.PatientName} booked an appointment at {appointment.HospitalName} for {when}.",

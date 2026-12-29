@@ -70,6 +70,18 @@ public sealed class AppointmentRepository : IAppointmentRepository
     }
 
 
+    public Task<List<Appointment>> GetByIdsAsync(IEnumerable<string> ids)
+    {
+        var wanted = ids.Distinct().ToList();
+        return wanted.Count == 0
+            ? Task.FromResult(new List<Appointment>())
+            : _appointments.Find(Builders<Appointment>.Filter.In(a => a.Id, wanted)).ToListAsync();
+    }
+
+    public Task<List<Appointment>> GetUnconfirmedStartingAsync(DateTime afterUtc, DateTime untilUtc) =>
+        _appointments.Find(a => a.Status == AppointmentStatus.Booked && a.IsActive && a.StartUtc > afterUtc && a.StartUtc <= untilUtc)
+            .SortBy(a => a.StartUtc).ToListAsync();
+
     public Task<List<Appointment>> GetForPatientAsync(string patientId) =>
         _appointments.Find(a => a.PatientId == patientId).SortBy(a => a.StartUtc).ToListAsync();
 
@@ -127,7 +139,7 @@ public sealed class AppointmentRepository : IAppointmentRepository
             : _appointments.Find(Builders<Appointment>.Filter.In(a => a.SlotId, ids) & Builders<Appointment>.Filter.Eq(a => a.IsActive, true)).ToListAsync();
     }
 
-    public async Task<CancelWriteResult> CancelAndReleaseSlotAsync(Appointment appointment, string reason, SlotRelease release, DateTime nowUtc, bool enforcePatientChangeCutoff = false, bool recordLateCancellationStrike = false)
+    public async Task<CancelWriteResult> CancelAndReleaseSlotAsync(Appointment appointment, string reason, SlotRelease release, DateTime nowUtc, bool enforcePatientChangeCutoff = false, bool recordLateCancellationStrike = false, bool onlyIfUnconfirmed = false)
     {
         try
         {
@@ -146,6 +158,10 @@ public sealed class AppointmentRepository : IAppointmentRepository
                     appointmentFilter &= Builders<Appointment>.Filter.Eq(a => a.SlotId, appointment.SlotId) &
                         Builders<Appointment>.Filter.In(a => a.Status, new[] { AppointmentStatus.Booked, AppointmentStatus.Confirmed }) &
                         Builders<Appointment>.Filter.Gt(a => a.StartUtc, nowUtc.AddHours(2));
+                if (onlyIfUnconfirmed)
+                    appointmentFilter &= Builders<Appointment>.Filter.Eq(a => a.SlotId, appointment.SlotId) &
+                        Builders<Appointment>.Filter.Eq(a => a.StartUtc, appointment.StartUtc) &
+                        Builders<Appointment>.Filter.Eq(a => a.Status, AppointmentStatus.Booked);
                 var cancelled = await _appointments.UpdateOneAsync(s, appointmentFilter, cancel, cancellationToken: ct)
                     .ConfigureAwait(false);
                 if (cancelled.ModifiedCount != 1)
@@ -209,6 +225,7 @@ public sealed class AppointmentRepository : IAppointmentRepository
                     .Set(a => a.ClinicDate, appointment.ClinicDate)
                     .Set(a => a.DoctorName, appointment.DoctorName)
                     .Set(a => a.HospitalName, appointment.HospitalName)
+                    .Set(a => a.Status, appointment.Status)
                     .Set(a => a.UpdatedAt, nowUtc)
                     .Inc(a => a.RescheduleCount, 1);
                 var changed = await _appointments.UpdateOneAsync(s,

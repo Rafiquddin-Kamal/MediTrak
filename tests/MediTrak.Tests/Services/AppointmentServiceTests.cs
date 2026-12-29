@@ -102,7 +102,7 @@ public class AppointmentServiceTests
         Assert.Equal(Sample.Now.AddHours(2), _saved.StartUtc);
         Assert.Equal(Sample.Now.AddHours(2).AddMinutes(30), _saved.EndUtc);
         Assert.Equal("2026-03-10", _saved.ClinicDate);
-        Assert.Equal(AppointmentStatus.Booked, _saved.Status);
+        Assert.Equal(AppointmentStatus.Confirmed, _saved.Status);   // F14: 2 hours ahead
         Assert.True(_saved.IsActive);
         Assert.Equal(Role.Patient, _saved.BookedByRole);
         Assert.Equal(Sample.PatientId, _saved.BookedByUserId);
@@ -533,6 +533,41 @@ public class AppointmentServiceTests
             "Appointment rescheduled", Arg.Any<string>(), "/Appointment/Mine");
         await _notifications.Received(1).SendAsync(Sample.DoctorId, NotificationCategory.Appointment,
             "Appointment rescheduled", Arg.Any<string>(), "/Appointment/Schedule");
+    }
+
+    [Theory]   // F14
+    [InlineData(180, AppointmentStatus.Booked, "Please confirm it by 10 Mar 2026, 5:00 PM")]
+    [InlineData(179, AppointmentStatus.Confirmed, "already confirmed")]
+    public async Task Booking_three_hours_ahead_or_more_must_be_confirmed(int minutesAhead, AppointmentStatus expected, string note)
+    {
+        StoreSlot(Sample.Now.AddMinutes(minutesAhead));
+        Assert.True((await PatientBooks()).Succeeded);
+        Assert.Equal(expected, _saved!.Status);
+        await _notifications.Received(1).SendAsync(Sample.PatientId, NotificationCategory.Appointment, "Appointment booked",
+            Arg.Is<string>(m => m.Contains(note)), "/Appointment/Mine");
+    }
+
+    [Theory]   // F14
+    [InlineData(180, true, AppointmentStatus.Booked)]
+    [InlineData(179, true, AppointmentStatus.Confirmed)]
+    [InlineData(180, false, AppointmentStatus.Confirmed)]   // not saved: the appointment keeps its own status
+    public async Task A_new_time_needs_a_new_confirmation(int minutesAhead, bool saved, AppointmentStatus expected)
+    {
+        const string replacementId = "64b0000000000000000000c9";
+        var appointment = ChangeableAppointment();
+        appointment.Status = AppointmentStatus.Confirmed;
+        var start = Sample.Now.AddMinutes(minutesAhead);
+        var replacement = new Slot { Id = replacementId, DoctorId = Sample.DoctorId, HospitalId = HospitalId,
+            StartUtc = start, EndUtc = start.AddMinutes(30), Status = SlotStatus.Open };
+        _appointments.GetByIdAsync(appointment.Id!).Returns(appointment);
+        _slots.GetByIdAsync(replacementId).Returns(replacement);
+        AppointmentStatus? written = null;
+        _appointments.RescheduleAsync(Arg.Do<Appointment>(a => written = a.Status), replacement, Sample.Now)
+            .Returns(saved ? RescheduleWriteResult.Rescheduled : RescheduleWriteResult.SlotTaken);
+
+        Assert.Equal(saved, (await _service.RescheduleAsync(Sample.Patient, appointment.Id!, replacementId)).Succeeded);
+        Assert.Equal(minutesAhead >= 180 ? AppointmentStatus.Booked : AppointmentStatus.Confirmed, written);
+        Assert.Equal(expected, appointment.Status);
     }
 
     [Fact]

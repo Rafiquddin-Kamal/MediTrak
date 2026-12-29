@@ -264,7 +264,9 @@ public class AppointmentController : Controller
         (User.IsInRole("Patient") || User.IsInRole("Receptionist")) && a.IsActive &&
             (a.Status is AppointmentStatus.Booked or AppointmentStatus.Confirmed) && a.RescheduleCount < AppointmentService.MaximumReschedules &&
             a.StartUtc - UtcNow > AppointmentService.ChangeCutoff,
-        a.DoctorVerificationIssue);
+        a.DoctorVerificationIssue,
+        User.IsInRole("Patient") && a.Status == AppointmentStatus.Booked && a.StartUtc - UtcNow > ReminderService.ConfirmationDeadline
+            ? ReminderService.ConfirmationNote(a, _clinicTime) : null);
 
     private static string StatusLabel(AppointmentStatus status) => status switch
     {

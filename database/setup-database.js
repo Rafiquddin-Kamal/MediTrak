@@ -153,6 +153,16 @@ const collections = {
     }
   },
 
+  // F14: one request to confirm per appointment start time.
+  reminders: {
+    required: ['appointmentId', 'patientId', 'startUtc', 'status', 'attemptedAt'],
+    properties: {
+      appointmentId: id, patientId: id, startUtc: date,
+      status: oneOf('Pending', 'Sent', 'Confirmed', 'Cancelled', 'AutoCancelled'),
+      attemptedAt: date, sentAt: optional('date'), closedAt: optional('date'), notificationId: optional('objectId')
+    }
+  },
+
   // F5: one patient waiting for one doctor on one Dhaka day. isActive is true while Waiting or Offered.
   waitlistEntries: {
     required: ['patientId', 'doctorId', 'doctorName', 'clinicDate', 'status', 'isActive', 'joinedAt'],
@@ -372,6 +382,10 @@ target.appointments.createIndex(
   { name: 'ux_appointments_active_slot', unique: true, partialFilterExpression: { isActive: true } });
 target.appointments.createIndex({ patientId: 1, startUtc: 1 }, { name: 'ix_appointments_patient_startUtc' });
 target.appointments.createIndex({ doctorId: 1, startUtc: 1 }, { name: 'ix_appointments_doctor_startUtc' });
+target.appointments.createIndex({ status: 1, isActive: 1, startUtc: 1 }, { name: 'ix_appointments_status_isActive_startUtc' });
+
+target.reminders.createIndex({ appointmentId: 1, startUtc: 1 }, { name: 'ux_reminders_appointment_startUtc', unique: true });
+target.reminders.createIndex({ status: 1, startUtc: 1 }, { name: 'ix_reminders_status_startUtc' });
 
 target.waitlistEntries.createIndex(
   { patientId: 1, doctorId: 1, clinicDate: 1 },

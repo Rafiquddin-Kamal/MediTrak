@@ -47,6 +47,11 @@ public interface IAppointmentRepository
 {
     Task<Appointment?> GetByIdAsync(string id);
 
+    Task<List<Appointment>> GetByIdsAsync(IEnumerable<string> ids);
+
+    /// <summary>F14: active appointments still Booked (not confirmed) that start after <paramref name="afterUtc"/> and no later than <paramref name="untilUtc"/>.</summary>
+    Task<List<Appointment>> GetUnconfirmedStartingAsync(DateTime afterUtc, DateTime untilUtc);
+
     /// <summary>Conditionally changes one appointment status; expectedStatus prevents stale or illegal transitions.</summary>
     Task<bool> TryTransitionStatusAsync(string appointmentId, AppointmentStatus expectedStatus, AppointmentStatus newStatus, bool isActive, DateTime nowUtc);
 
@@ -72,11 +77,12 @@ public interface IAppointmentRepository
 
     /// <summary>
     /// In one transaction: marks the appointment Cancelled (only if it is still active) with the reason,
-    /// and blocks or deletes its slot. Either both change or neither.
+    /// and blocks, deletes or reopens its slot. Either both change or neither.
+    /// With <paramref name="onlyIfUnconfirmed"/> (F14) nothing changes if the patient confirmed or moved it meanwhile.
     /// </summary>
-    Task<CancelWriteResult> CancelAndReleaseSlotAsync(Appointment appointment, string reason, SlotRelease release, DateTime nowUtc, bool enforcePatientChangeCutoff = false, bool recordLateCancellationStrike = false);
+    Task<CancelWriteResult> CancelAndReleaseSlotAsync(Appointment appointment, string reason, SlotRelease release, DateTime nowUtc, bool enforcePatientChangeCutoff = false, bool recordLateCancellationStrike = false, bool onlyIfUnconfirmed = false);
 
-    /// <summary>Atomically reserves the replacement slot, updates the appointment, and releases its old slot (Open, or Held for the F5 waitlist).</summary>
+    /// <summary>Atomically reserves the replacement slot, updates the appointment (with the status it carries), and releases its old slot (Open, or Held for the F5 waitlist).</summary>
     Task<RescheduleWriteResult> RescheduleAsync(Appointment appointment, Slot replacement, DateTime nowUtc, bool blockOriginalSlot = false);
 
     /// <summary>F12: true if the patient has or had an appointment with the doctor that was not cancelled or missed.</summary>

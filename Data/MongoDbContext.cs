@@ -102,6 +102,9 @@ public class MongoDbContext
     public IMongoCollection<Appointment> Appointments =>
         Database.GetCollection<Appointment>(_settings.AppointmentsCollectionName);
 
+    public IMongoCollection<Reminder> Reminders =>
+        Database.GetCollection<Reminder>(_settings.RemindersCollectionName);
+
     public IMongoCollection<WaitlistEntry> WaitlistEntries =>
         Database.GetCollection<WaitlistEntry>(_settings.WaitlistEntriesCollectionName);
 

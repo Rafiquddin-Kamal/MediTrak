@@ -144,7 +144,7 @@ public sealed class WaitlistService : IWaitlistService
             case BookingWriteResult.Booked:
                 var when = _clinicTime.Format(appointment.StartUtc);
                 await TryNotifyAsync(appointment.PatientId, "Appointment booked",
-                    $"Your appointment with {appointment.DoctorName} at {appointment.HospitalName} is booked for {when}.", "/Appointment/Mine");
+                    $"Your appointment with {appointment.DoctorName} at {appointment.HospitalName} is booked for {when}. {ReminderService.ConfirmationNote(appointment, _clinicTime)}", "/Appointment/Mine");
                 await TryNotifyAsync(appointment.DoctorId, "New appointment",
                     $"{appointment.PatientName} booked an appointment at {appointment.HospitalName} for {when} from the waitlist.", "/Appointment/Schedule");
                 return AppointmentResult<Appointment>.Ok(appointment);

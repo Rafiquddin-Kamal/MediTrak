@@ -17,6 +17,7 @@ public static class DbSeeder
         await CreateIndexesAsync(context);
         await QueueIndexes.CreateAsync(context);
         await WaitlistIndexes.CreateAsync(context);
+        await ReminderIndexes.CreateAsync(context);
         await InventoryIndexes.CreateAsync(context);
         await PrescriptionIndexes.CreateAsync(context);
         await RecordAccessIndexes.CreateAsync(context);

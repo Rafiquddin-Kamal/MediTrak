@@ -375,6 +375,17 @@ public class WaitlistServiceTests
         await Told(Sample.DoctorId, "New appointment");
     }
 
+    [Fact]   // F14
+    public async Task Accepting_a_slot_less_than_three_hours_ahead_is_already_confirmed()
+    {
+        Offered();
+        var start = Sample.Now.AddHours(2);
+        _slots.GetByIdAsync(SlotId).Returns(new Slot { Id = SlotId, DoctorId = Sample.DoctorId, HospitalId = HospitalId, StartUtc = start,
+            EndUtc = start.AddMinutes(30), Status = SlotStatus.Held, HeldUntil = Sample.Now.AddMinutes(15) });
+        Assert.True((await _service.AcceptAsync(Sample.Patient, EntryId)).Succeeded);
+        await _waitlist.Received(1).AcceptAsync(EntryId, Arg.Is<Appointment>(a => a.Status == AppointmentStatus.Confirmed), Sample.Now);
+    }
+
     [Theory]
     [InlineData(15 * 60), InlineData(15 * 60 + 1)]
     public async Task Accepting_too_late_is_refused_even_if_the_worker_has_not_run(int seconds)

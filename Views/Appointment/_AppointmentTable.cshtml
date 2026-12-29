@@ -17,6 +17,10 @@
                     {
                         <div class="small text-muted mt-1">@item.Note</div>
                     }
+                    @if (!string.IsNullOrWhiteSpace(item.ConfirmationNote))
+                    {
+                        <div class="small text-muted mt-1">@item.ConfirmationNote</div>
+                    }
                     @if (!string.IsNullOrWhiteSpace(item.VerificationWarning))
                     {
                         <div class="small text-warning-emphasis mt-1"><strong>Clinic review required:</strong> @item.VerificationWarning</div>

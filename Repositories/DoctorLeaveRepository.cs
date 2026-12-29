@@ -42,6 +42,8 @@ public sealed class DoctorLeaveRepository : IDoctorLeaveRepository
         { return false; }
     }
     public async Task<DoctorLeaveCase?> GetByIdAsync(string id) => await _cases.Find(x => x.Id == id).FirstOrDefaultAsync();
+    public Task<bool> HasOpenCaseAsync(string appointmentId, DateTime startUtc) => _cases.Find(x => x.AppointmentId == appointmentId &&
+        x.OriginalStartUtc == startUtc && (x.Status == DoctorLeaveCaseStatus.Pending || x.Status == DoctorLeaveCaseStatus.Escalated)).AnyAsync();
     public Task<List<DoctorLeaveCase>> GetForPatientAsync(string patientId) => _cases.Find(x => x.PatientId == patientId &&
         (x.Status == DoctorLeaveCaseStatus.Pending || x.Status == DoctorLeaveCaseStatus.Escalated)).SortBy(x => x.OriginalStartUtc).ToListAsync();
     public Task<List<DoctorLeaveCase>> GetEscalatedAsync() => _cases.Find(x => x.Status == DoctorLeaveCaseStatus.Escalated).SortBy(x => x.DeadlineUtc).ToListAsync();

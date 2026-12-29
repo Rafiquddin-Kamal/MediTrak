@@ -37,6 +37,7 @@ public class MongoDbSettings
     public string SlotsCollectionName { get; set; } = "slots";
     public string AppointmentsCollectionName { get; set; } = "appointments";
     public string WaitlistEntriesCollectionName { get; set; } = "waitlistEntries";
+    public string RemindersCollectionName { get; set; } = "reminders";
     public string QueueTokensCollectionName { get; set; } = "queueTokens";
     public string QueueCountersCollectionName { get; set; } = "queueCounters";
     public string MedicinesCollectionName { get; set; } = "medicines";

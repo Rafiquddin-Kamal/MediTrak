@@ -30,6 +30,7 @@ builder.Services.AddScoped<ISlotRepository, SlotRepository>();
 builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 builder.Services.AddScoped<IQueueRepository, QueueRepository>();
 builder.Services.AddScoped<IWaitlistRepository, WaitlistRepository>();
+builder.Services.AddScoped<IReminderRepository, ReminderRepository>();   // F14
 builder.Services.AddScoped<IDoctorLeaveRepository, DoctorLeaveRepository>();
 builder.Services.AddScoped<IMedicineRepository, MedicineRepository>();   // F15
 builder.Services.AddScoped<IInventoryRepository, InventoryRepository>();   // F15
@@ -63,6 +64,10 @@ builder.Services.AddHostedService<NoShowWorker>();
 // F5 – Waitlist & Auto Slot Allocation
 builder.Services.AddScoped<IWaitlistService, WaitlistService>();
 builder.Services.AddHostedService<WaitlistHoldWorker>();
+
+// F14 – Appointment Confirmation & Reminders
+builder.Services.AddScoped<IReminderService, ReminderService>();
+builder.Services.AddHostedService<ReminderWorker>();
 
 // F15 – Medicine Catalog & Pharmacy Inventory
 builder.Services.AddScoped<IMedicineCatalogService, MedicineCatalogService>();

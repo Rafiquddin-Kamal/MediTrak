@@ -7,7 +7,7 @@ prescribe, and pharmacists fill the prescriptions, across a small network of hos
 ([Windows](#windows) · [macOS](#macos)) · [2. Connect to MongoDB](#2-connect-to-the-mongodb-cluster) · [3. Run](#3-run) ·
 [4. Tests](#4-unit-tests) · [5. Instructions for AI agents](#5-instructions-for-ai-agents) ·
 [Project structure](#folder-structure-and-mvc-mapping) · [F8 reference](#f8--patient-health-record--medical-history) ·
-[F2 reference](#f2--online-appointment-booking) · [F4 reference](#f4--smart-doctor-search--earliest-slot-finder) · [F5 reference](#f5--waitlist--auto-slot-allocation) · [Next: F10 plan](#next-feature--f10-queue--token-management)
+[F2 reference](#f2--online-appointment-booking) · [F4 reference](#f4--smart-doctor-search--earliest-slot-finder) · [F5 reference](#f5--waitlist--auto-slot-allocation) · [F14 reference](#f14--appointment-confirmation--reminders) · [Next: F10 plan](#next-feature--f10-queue--token-management)
 
 ## The 20 features
 
@@ -77,7 +77,7 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 | F11 | Visit Status Tracking | Booked → Confirmed → Checked-in → In Consultation → Completed / Cancelled / No-show; patient confirmation; automatic no-show 15 minutes after start for appointments not checked in. | 2 | **Core implemented; remaining transitions pending** |
 | F12 | Record Access Consent & Audit Log | Patient grants or revokes a doctor's access; every record view is checked and logged; the patient sees the log. | 2 | **Implemented; pending browser check** |
 | F13 | Patient Feedback & Ratings | Only after a Completed visit; one review per visit; admin moderation; doctor's average rating recalculated. | 4 | Not started |
-| F14 | Appointment Confirmation & Reminders | A 24 h reminder asks the patient to confirm; unconfirmed 2 h before the start → auto-cancel and slot to waitlist (F5); reminders cancelled when the appointment changes; in-app inbox. | 3 | Not started |
+| F14 | Appointment Confirmation & Reminders | A 24 h reminder asks the patient to confirm; unconfirmed 2 h before the start → auto-cancel and slot to waitlist (F5); reminders cancelled when the appointment changes; in-app inbox. | 3 | **Implemented; pending browser check** |
 
 ### Module 3 – Prescription & Pharmacy (Member 3)
 | ID | Feature | Rules / acceptance criteria | Sprint | Status |
@@ -446,7 +446,7 @@ Collection and class names are suggestions from the team's class diagram.
 | F11 | Receptionist, Doctor, System | `VisitStatusService`, `NoShowWorker` | One transition table and one method that changes status; route F2, F3 and F10 through it. Fill F8's `Encounter.AppointmentId`. | Every allowed and forbidden transition; grace boundary; checked-in patient never a no-show |
 | F12 | Patient, Doctor | `AccessConsent`, `AccessLog` | Replace `DefaultRecordAccessPolicy` by implementing `IRecordAccessPolicy`. Log refused views too. Seed consent for the demo doctor. | Revoked mid-session; refused view logged; patient sees only their own log |
 | F13 | Patient, Admin | `Feedback` | Unique index on appointment id. Recalculate the average when a review is hidden or restored. | Not Completed; second review; someone else's visit; last review hidden |
-| F14 | Patient, System | `Reminder`, `ReminderWorker` | Uses F11 for Confirmed/Cancelled and `ISlotReleaseService` for the slot. One reminder per appointment time. | Worker runs twice; rescheduled; confirmed at T-2h01m; booked less than 24 h ahead |
+| F14 | Patient, System | `Reminder`, `ReminderWorker` | Uses F11 for Confirmed and `AppointmentRepository.CancelAndReleaseSlotAsync` for the slot. One reminder per appointment time. | Worker runs twice; rescheduled; confirmed at T-2h01m; booked less than 24 h ahead |
 | F15 | Pharmacist, Admin | `Medicine`, `InventoryBatch` | Pharmacists manage only their own pharmacy's stock. Never let a quantity go below zero. | Expires today; duplicate batch; low-stock threshold; another pharmacy's batch |
 | F16 | Patient, Doctor | `PharmacyMatchingService` | Compare required against available quantity per item; show a substitute separately from an exact match. | Full, partial and no stock; expired ignored; different strength not offered |
 | F17 | Doctor, Patient | `Prescription`, `PrescriptionItem` | Created from an F8 `Encounter` by its treating doctor. Old versions stay read-only. Use a random verification code. The PDF needs a package (rule 4). | No items; quantity 0; another doctor's visit; edit keeps the old version |
@@ -469,8 +469,8 @@ Collection and class names are suggestions from the team's class diagram.
 | Feature | Question |
 |---|---|
 | F3 | Resolved: cancellation less than 24 h before start, but more than 2 h before start, is late and adds one strike. |
-| F3, F14 | Does an automatic cancellation for not confirming count towards the booking block? |
-| F14 | What happens to appointments booked less than 24 h or less than 2 h ahead? |
+| F3, F14 | Resolved with a default: an automatic cancellation for not confirming adds no strike. |
+| F14 | Resolved: booked 3–24 h ahead, the reminder is sent straight away; booked less than 3 h ahead, the appointment is saved as Confirmed. |
 | F11 | Which roles may make each remaining transition (cancellation and doctor-side status changes)? |
 | F12 | Resolved: an appointment gives access automatically, the patient can revoke it at any time, and an emergency override needs a written reason and is always logged. |
 | F9 | Who collects samples and uploads results (there is no lab role)? Which file size limit? |
@@ -519,6 +519,7 @@ Models/                 M – MongoDB documents
   Appointment.cs, AppointmentStatus.cs  F2 booking (all F11 statuses defined)
   AccessConsent.cs, AccessLog.cs     F12 decision per patient and doctor; one entry per record view
   WaitlistEntry.cs                   F5 one patient waiting for one doctor on one day
+  Reminder.cs                        F14 one request to confirm per appointment start time
   DoctorSearch.cs                    F4 search criteria and results (not stored)
   Medicine, InventoryBatch, StockSetting, PharmacistProfile   F15
   Prescription.cs (+ PrescriptionItem)   F17 one version of a visit's prescription
@@ -542,6 +543,7 @@ Services/               M – business rules
   AppointmentService        every F2 rule (open future slot, approved doctor, block, one per doctor per day, overlaps)
   BookingRules              F2 rules 2–5, shared by a normal booking and an accepted waitlist offer (F5)
   WaitlistService           every F5 rule (join, 15-minute hold, accept, pass on, reopen)
+  ReminderService           every F14 rule (reminder, who must confirm, automatic cancellation); run by ReminderWorker
   DoctorSearchService       every F4 rule (filters, approved + open slot only, ranking, book earliest via F2)
   ScheduleChangeService     doctor removes a day / weekly schedule: close slots, cancel bookings, notify patients
   MedicineCatalogService, InventoryService   F15 rules
@@ -967,6 +969,38 @@ patient's code (F19) is not a record view and is not logged here.
 | A6 | Patient | Check notifications and the log | Notified; the log shows the reason |
 | A7 | Patient | Book an appointment with Dr. Mushfiq | He can open the record; after cancelling he cannot |
 | A8 | Doctor, Admin | Open `/RecordAccess` | Access denied |
+
+## F14 – Appointment Confirmation & Reminders
+
+**Status: implemented; pending browser check.** The rules and time limits are in `ReminderService`; `ReminderWorker` runs them every minute.
+
+1. An appointment booked for, or moved to, less than 3 hours ahead is saved as **Confirmed**. Any other is **Booked** and the patient must confirm it.
+2. From 24 hours before the start, a Booked appointment gets one in-app reminder. Booked less than 24 hours ahead, it is reminded within a minute.
+   No reminder is sent later than 2 h 50 min before the start, so the patient always has at least 50 minutes to answer.
+3. A reminded appointment that is still Booked 2 hours before the start is cancelled. This adds **no strike**. Its slot is offered to the waitlist
+   (F5) or reopens. The patient and the doctor are notified.
+4. An appointment that was never reminded (for example, the app was not running) is never cancelled automatically; the patient can still confirm it.
+5. Rescheduling, also after a doctor's leave (F7), asks for a new confirmation: the old reminder is closed and the new time gets its own.
+6. While the patient still has to choose an alternative for a doctor's leave, there is no reminder and no automatic cancellation.
+7. Confirming, cancelling or moving the appointment closes the reminder and marks its message as read on the next pass.
+
+**Running twice is safe:** a unique index on appointment + start time lets one worker claim a reminder. A claim that was not sent is retried
+after 5 minutes. The cancellation only succeeds while the appointment is still Booked at the same time, so a patient who confirms at that moment keeps it.
+
+**MongoDB collection:** `reminders`. Run `database/setup-database.js` again to add its validator; the app creates the indexes.
+
+**Tests:** `Services/ReminderServiceTests`, `Repositories/ReminderRepositoryTests`.
+
+### Test cases (manual)
+
+| ID | Role | Action | Expected result |
+|---|---|---|---|
+| N1 | Patient | Book a slot 3–24 hours ahead, wait a minute | "Please confirm your appointment" in the inbox, once; **My appointments** shows the time to confirm by |
+| N2 | Patient | Choose **Confirm visit**, wait a minute | Confirmed; the reminder is marked read |
+| N3 | Patient | Book a slot less than 3 hours ahead | Confirmed straight away; no reminder |
+| N4 | Patient | Leave a reminded appointment unconfirmed until 2 hours before the start | Cancelled; notice after login; no booking strike; the doctor is notified |
+| N5 | Another patient | Be on the waitlist for the doctor and day of N4 | Gets the 15-minute offer |
+| N6 | Patient | Reschedule a confirmed appointment to another time 3–24 hours ahead | Booked again; a new reminder for the new time |
 
 ## F15–F20 – Prescription & Pharmacy (Module 3)
 
