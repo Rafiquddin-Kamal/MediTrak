@@ -79,6 +79,9 @@ public interface IAppointmentRepository
     /// <summary>Atomically reserves the replacement slot, updates the appointment, and releases its old slot (Open, or Held for the F5 waitlist).</summary>
     Task<RescheduleWriteResult> RescheduleAsync(Appointment appointment, Slot replacement, DateTime nowUtc, bool blockOriginalSlot = false);
 
+    /// <summary>F12: true if the patient has or had an appointment with the doctor that was not cancelled or missed.</summary>
+    Task<bool> HasWithDoctorAsync(string patientId, string doctorId);
+
     Task<bool> HasActiveOnDayAsync(string patientId, string doctorId, string clinicDate);
 
     /// <summary>True if the patient already has an active appointment (with any doctor) overlapping [startUtc, endUtc).</summary>

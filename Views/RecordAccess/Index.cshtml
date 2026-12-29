@@ -1,0 +1,71 @@
+@model RecordAccessViewModel
+@{ ViewData["Title"] = "Record access"; }
+
+<partial name="_Messages" />
+<div class="page-heading"><div><h1>Who can see my health record</h1><p>A doctor you have an appointment with gets access automatically. You can remove it at any time.</p></div></div>
+
+<section class="dashboard-card p-4 mb-3">
+    <div class="section-heading"><h2>Doctors</h2></div>
+    @if (Model.Doctors.Count == 0) { <p class="text-muted">No doctor has access yet.</p> }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead><tr><th>Doctor</th><th>Access</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var d in Model.Doctors)
+                {
+                    <tr>
+                        <td><strong>@d.DoctorName</strong></td>
+                        <td><span class="badge @(d.HasAccess ? "text-bg-success" : "text-bg-secondary")">@(d.HasAccess ? "Has access" : "No access")</span> <span class="small text-muted">@d.Detail</span></td>
+                        <td class="text-end">
+                            <form asp-action="@(d.HasAccess ? "Revoke" : "Grant")" method="post">
+                                <input type="hidden" name="doctorId" value="@d.DoctorId" />
+                                <button class="btn btn-sm @(d.HasAccess ? "btn-outline-danger" : "btn-outline-primary")" aria-label="@(d.HasAccess ? "Remove access of" : "Give access to") @d.DoctorName">@(d.HasAccess ? "Remove access" : "Give access")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Model.CanBeGranted.Count > 0)
+    {
+        <form asp-action="Grant" method="post" class="d-flex flex-wrap align-items-end gap-2">
+            <div>
+                <label for="doctorId" class="form-label">Give another doctor access</label>
+                <select id="doctorId" name="doctorId" class="form-select" required>
+                    <option value="">Choose…</option>
+                    @foreach (var d in Model.CanBeGranted) { <option value="@d.Id">@d.Name</option> }
+                </select>
+            </div>
+            <button class="btn btn-primary">Give access</button>
+        </form>
+    }
+    <p class="small text-muted mt-3 mb-0">If you remove access, a new appointment does not give it back; you decide when to. In an emergency a doctor can still open your record for 1 hour with a written reason. You are told each time.</p>
+</section>
+
+<section class="dashboard-card p-4">
+    <div class="section-heading"><div><h2>Access log</h2><p>Every time someone else opened your record or tried to.</p></div></div>
+    @if (Model.Log.Count == 0) { <p class="text-muted mb-0">Nothing here@(Model.Page > 1 ? " on this page" : " yet").</p> }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead><tr><th>Time</th><th>Who</th><th>What</th><th>Result</th><th>Reason</th></tr></thead>
+                <tbody>
+                @foreach (var l in Model.Log)
+                {
+                    <tr><td>@l.At</td><td>@l.Who</td><td>@l.What</td>
+                        <td><span class="badge @(l.Allowed ? "text-bg-success" : "text-bg-danger")">@(l.Allowed ? "Allowed" : "Refused")</span></td><td class="text-break">@l.Detail</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="d-flex gap-2">
+        @if (Model.Page > 1) { <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-logPage="@(Model.Page - 1)">‹ Newer</a> }
+        @if (Model.HasMore) { <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-logPage="@(Model.Page + 1)">Older ›</a> }
+    </div>
+</section>

@@ -350,12 +350,3 @@ public class RecordResultTests
         Assert.Equal((false, RecordOutcome.Locked, "no", null), (r.Succeeded, r.Outcome, r.Message, r.Value));
     }
 }
-
-public class DefaultRecordAccessPolicyTests
-{
-    [Theory]
-    [InlineData(Role.Doctor, Sample.UnknownId, true), InlineData(Role.Patient, Sample.PatientId, true), InlineData(Role.Patient, Sample.OtherPatientId, false)]
-    [InlineData(Role.Receptionist, Sample.PatientId, false), InlineData(Role.Pharmacist, Sample.PatientId, false), InlineData(Role.Admin, Sample.PatientId, false)]
-    public async Task CanViewAsync_follows_the_role(Role role, string actorId, bool allowed) =>
-        Assert.Equal(allowed, await new DefaultRecordAccessPolicy().CanViewAsync(new RecordActor(actorId, "x", role), Sample.PatientId));
-}

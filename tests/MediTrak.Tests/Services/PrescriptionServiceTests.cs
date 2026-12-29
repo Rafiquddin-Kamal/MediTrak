@@ -25,7 +25,7 @@ public class PrescriptionServiceTests
 
     public PrescriptionServiceTests()
     {
-        _service = new PrescriptionService(_prescriptions, _encounters, _medicines, _users, _safety, new DefaultRecordAccessPolicy(),
+        _service = new PrescriptionService(_prescriptions, _encounters, _medicines, _users, _safety, new RoleOnlyAccessPolicy(),
             _notifications, new FixedClock(Sample.Now), NullLogger<PrescriptionService>.Instance);
         _encounters.GetByIdAsync(Sample.EncounterId).Returns(Sample.Encounter());
         _users.GetByIdAsync(Sample.PatientId).Returns(Sample.PatientUser());
@@ -57,6 +57,22 @@ public class PrescriptionServiceTests
     {
         await _prescriptions.DidNotReceiveWithAnyArgs().CreateAsync(default!);
         await _prescriptions.DidNotReceiveWithAnyArgs().AddVersionAsync(default!, default!);
+    }
+
+    /// <summary>F12: revoking access also stops the treating doctor, whose form and safety alerts show clinical data.</summary>
+    [Fact]
+    public async Task Treating_doctor_without_record_access_can_neither_write_nor_edit()
+    {
+        var access = Substitute.For<IRecordAccessPolicy>();   // refuses everybody
+        var service = new PrescriptionService(_prescriptions, _encounters, _medicines, _users, _safety, access,
+            _notifications, new FixedClock(Sample.Now), NullLogger<PrescriptionService>.Instance);
+        Store();
+        Assert.Equal(PharmacyOutcome.AccessDenied, (await service.GetNewDraftAsync(Sample.Doctor, Sample.EncounterId)).Outcome);
+        Assert.Equal(PharmacyOutcome.AccessDenied, (await service.GetEditDraftAsync(Sample.Doctor, PrescriptionId)).Outcome);
+        Assert.Equal(PharmacyOutcome.AccessDenied, (await service.CreateAsync(Sample.Doctor, Sample.EncounterId, [Item()], [])).Outcome);
+        Assert.Equal(PharmacyOutcome.AccessDenied, (await service.EditAsync(Sample.Doctor, PrescriptionId, [Item()], [])).Outcome);
+        await _safety.DidNotReceiveWithAnyArgs().CheckAsync(default!, default!);
+        await AssertNothingSaved();
     }
 
     // ---------------------------------------------------------------- F17: writing

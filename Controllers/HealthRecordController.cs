@@ -61,6 +61,8 @@ public class HealthRecordController : Controller
     {
         var actor = User.ToRecordActor();
         var result = await _records.GetRecordAsync(actor, id);
+        if (result.Outcome == RecordOutcome.AccessDenied && actor.Role == Role.Doctor)
+            ViewData["EmergencyPatientId"] = id;   // F12: offers the emergency form
         if (!result.Succeeded)
             return ShowProblem(result);
 

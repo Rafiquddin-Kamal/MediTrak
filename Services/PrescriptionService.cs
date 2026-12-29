@@ -6,7 +6,7 @@ namespace MediTrack.Web.Services;
 
 /// <summary>
 /// F17 business rules (and F18's "acknowledge before saving"):
-///  - only the treating doctor of an F8 visit writes or edits its prescription; a visit has one prescription;
+///  - only the treating doctor of an F8 visit, while they have access to the record (F12), writes or edits its prescription; a visit has one prescription;
 ///  - it has 1 to 20 different active medicines, each with a dosage, frequency, duration (1–365 days) and quantity (at least 1);
 ///  - every edit saves a new version with a new verification code; old versions are read-only;
 ///  - it cannot be edited once a pharmacy has filled part of it;
@@ -67,7 +67,7 @@ public class PrescriptionService : IPrescriptionService
         var prescription = IsObjectId(prescriptionId) ? await _prescriptions.GetByIdAsync(prescriptionId) : null;
         if (prescription is null)
             return Fail<PrescriptionDetails>(PharmacyOutcome.NotFound, "Prescription not found.");
-        if (!await _access.CanViewAsync(actor, prescription.PatientId))
+        if (!await _access.CanViewAsync(actor, prescription.PatientId, RecordArea.Prescription))
             return Fail<PrescriptionDetails>(PharmacyOutcome.AccessDenied, "You do not have access to this prescription.");
 
         return PharmacyResult<PrescriptionDetails>.Ok(
@@ -79,7 +79,7 @@ public class PrescriptionService : IPrescriptionService
         var encounter = IsObjectId(encounterId) ? await _encounters.GetByIdAsync(encounterId) : null;
         if (encounter is null)
             return Fail<Prescription>(PharmacyOutcome.NotFound, "Visit record not found.");
-        if (!await _access.CanViewAsync(actor, encounter.PatientId))
+        if (!await _access.CanViewAsync(actor, encounter.PatientId, RecordArea.Prescription))
             return Fail<Prescription>(PharmacyOutcome.AccessDenied, "You do not have access to this patient's record.");
 
         var latest = await _prescriptions.GetLatestByEncounterAsync(encounterId);
@@ -207,9 +207,12 @@ public class PrescriptionService : IPrescriptionService
         var encounter = IsObjectId(encounterId) ? await _encounters.GetByIdAsync(encounterId) : null;
         if (encounter is null)
             return Fail<Encounter>(PharmacyOutcome.NotFound, "Visit record not found.");
-        return encounter.DoctorId != actor.Id
-            ? Fail<Encounter>(PharmacyOutcome.AccessDenied, $"Only {encounter.DoctorName}, the treating doctor, can prescribe for this visit.")
-            : PharmacyResult<Encounter>.Ok(encounter);
+        if (encounter.DoctorId != actor.Id)
+            return Fail<Encounter>(PharmacyOutcome.AccessDenied, $"Only {encounter.DoctorName}, the treating doctor, can prescribe for this visit.");
+        // F12: the form and its safety alerts show clinical data, so a revocation also stops the treating doctor.
+        return await _access.CanViewAsync(actor, encounter.PatientId, RecordArea.Prescription)
+            ? PharmacyResult<Encounter>.Ok(encounter)
+            : Fail<Encounter>(PharmacyOutcome.AccessDenied, "You do not have access to this patient's record.");
     }
 
     private async Task<PharmacyResult<Prescription>> GetEditableAsync(RecordActor actor, string prescriptionId)

@@ -1,0 +1,18 @@
+@model EmergencyAccessViewModel
+@{ ViewData["Title"] = "Emergency access"; }
+
+<section class="dashboard-card p-4 mx-auto" style="max-width:760px">
+    <h1 class="h4 mb-3">Emergency access to @Model.PatientName's record</h1>
+    <div class="alert alert-warning">Use this only when the patient needs urgent care and cannot give you access. It lasts 1 hour. The patient is told, and your name and reason stay in their access log.</div>
+    <partial name="_FormErrors" />
+    <form asp-action="Emergency" method="post">
+        <input type="hidden" asp-for="PatientId" />
+        <label asp-for="Reason" class="form-label"></label>
+        <textarea asp-for="Reason" class="form-control" rows="4" minlength="10" maxlength="500" required></textarea>
+        <span asp-validation-for="Reason" class="text-danger small"></span>
+        <div class="d-flex gap-2 mt-3">
+            <button class="btn btn-danger">Open the record</button>
+            <a class="btn btn-outline-secondary" asp-controller="HealthRecord" asp-action="Patients">Cancel</a>
+        </div>
+    </form>
+</section>

@@ -290,6 +290,22 @@ const collections = {
     properties: { pharmacyId: id, createdAt: date, updatedAt: optional('date') }
   },
 
+  // F12: the patient's latest decision about one doctor.
+  accessConsents: {
+    required: ['patientId', 'doctorId', 'doctorName', 'status', 'decidedAt'],
+    properties: { patientId: id, doctorId: id, doctorName: text, status: oneOf('Granted', 'Revoked'), decidedAt: date }
+  },
+
+  // F12: every attempt to open a record, allowed or refused. The app only ever adds entries.
+  accessLogs: {
+    required: ['patientId', 'actorId', 'actorName', 'actorRole', 'area', 'allowed', 'basis', 'at'],
+    properties: {
+      patientId: id, actorId: id, actorName: text, actorRole: oneOf('Patient', 'Doctor', 'Receptionist', 'Pharmacist', 'Admin'),
+      area: oneOf('HealthRecord', 'Visit', 'HistoryEntry', 'Prescription', 'EmergencyRequest'), allowed: bool,
+      basis: oneOf('None', 'OwnRecord', 'Consent', 'Appointment', 'Emergency'), reason: optional('string'), at: date
+    }
+  },
+
   notifications: {
     required: ['recipientUserId', 'category', 'title', 'message', 'isRead', 'createdAt'],
     properties: {
@@ -389,6 +405,9 @@ target.prescriptions.createIndex({ createdAt: 1 }, { name: 'ix_prescriptions_cre
 target.drugInteractions.createIndex({ genericA: 1, genericB: 1 }, { name: 'ux_drugInteractions_pair', unique: true });
 target.pharmacyOrders.createIndex({ pharmacyId: 1, createdAt: -1 }, { name: 'ix_pharmacyOrders_pharmacy_createdAt' });
 target.pharmacyOrders.createIndex({ patientId: 1, createdAt: -1 }, { name: 'ix_pharmacyOrders_patient_createdAt' });
+target.accessConsents.createIndex({ patientId: 1, doctorId: 1 }, { name: 'ux_accessConsents_patient_doctor', unique: true });
+target.accessLogs.createIndex({ patientId: 1, at: -1 }, { name: 'ix_accessLogs_patient_at' });
+target.accessLogs.createIndex({ patientId: 1, actorId: 1, area: 1, at: -1 }, { name: 'ix_accessLogs_patient_actor_area_at' });
 
 print(`Database "${target.getName()}" is ready:`);
 for (const name of Object.keys(collections))

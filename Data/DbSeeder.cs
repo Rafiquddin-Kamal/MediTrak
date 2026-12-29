@@ -19,6 +19,7 @@ public static class DbSeeder
         await WaitlistIndexes.CreateAsync(context);
         await InventoryIndexes.CreateAsync(context);
         await PrescriptionIndexes.CreateAsync(context);
+        await RecordAccessIndexes.CreateAsync(context);
         await InteractionSeeder.SeedAsync(context);   // reference data, needed in every environment
         await RemoveLegacyPatientProfileIndexAsync(context, logger);
 
@@ -30,6 +31,7 @@ public static class DbSeeder
         await SeedDirectoryAsync(context, clock, logger);
         await SeedProfilesAsync(context, config, clock, logger);
         await SeedSampleHistoryAsync(context, clock, logger);
+        await SeedDemoConsentAsync(context, clock);
         await PharmacySeeder.SeedAsync(context, clock, scope.ServiceProvider.GetRequiredService<ClinicTime>(), logger);
         await SeedDemoAvailabilityAsync(context, scope.ServiceProvider, clock, logger);
     }
@@ -314,6 +316,21 @@ public static class DbSeeder
             var result = await generator.GenerateSlotsAsync(doctor.Id);
             logger.LogInformation("Demo slot generation for {Email}: {Message}", doctor.Email, result.Message);
         }
+    }
+
+    /// <summary>F12: the demo patient trusts the demo doctor. Inserted only if missing, so a revocation survives a restart.</summary>
+    private static async Task SeedDemoConsentAsync(MongoDbContext context, TimeProvider clock)
+    {
+        var patient = await context.Users.Find(u => u.Email == "patient@meditrack.local").FirstOrDefaultAsync();
+        var doctor = await context.Users.Find(u => u.Email == "doctor@meditrack.local").FirstOrDefaultAsync();
+        if (patient?.Id is null || doctor?.Id is null) return;
+
+        await context.AccessConsents.UpdateOneAsync(c => c.PatientId == patient.Id && c.DoctorId == doctor.Id,
+            Builders<AccessConsent>.Update
+                .SetOnInsert(c => c.DoctorName, doctor.Name)
+                .SetOnInsert(c => c.Status, ConsentStatus.Granted)
+                .SetOnInsert(c => c.DecidedAt, clock.GetUtcNow().UtcDateTime),
+            new UpdateOptions { IsUpsert = true });
     }
 
     /// <summary>Gives the demo patient sample history so the F8 pages are not empty.</summary>

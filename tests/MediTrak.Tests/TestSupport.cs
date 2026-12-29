@@ -65,7 +65,14 @@ public static class Sample
     ], "test"));
 }
 
-/// <summary>The real HealthRecordService and access policy, with substitute repositories and a fixed clock.</summary>
+/// <summary>Any doctor, or the patient. For tests of other rules; F12's real policy has its own tests.</summary>
+public sealed class RoleOnlyAccessPolicy : IRecordAccessPolicy
+{
+    public Task<bool> CanViewAsync(RecordActor actor, string patientId, RecordArea area) =>
+        Task.FromResult(actor.Role == Role.Doctor || (actor.Role == Role.Patient && actor.Id == patientId));
+}
+
+/// <summary>The real HealthRecordService and a simple access policy, with substitute repositories and a fixed clock.</summary>
 public abstract class ServiceTestBase
 {
     protected readonly IUserRepository Users = Substitute.For<IUserRepository>();
@@ -76,7 +83,7 @@ public abstract class ServiceTestBase
 
     protected ServiceTestBase()
     {
-        Service = new HealthRecordService(Users, Encounters, History, new DefaultRecordAccessPolicy(), Clock, new ClinicTime("Asia/Dhaka"));
+        Service = new HealthRecordService(Users, Encounters, History, new RoleOnlyAccessPolicy(), Clock, new ClinicTime("Asia/Dhaka"));
         Users.GetByIdAsync(Sample.PatientId).Returns(Sample.PatientUser());
         Users.GetByIdAsync(Sample.OtherPatientId).Returns(Sample.PatientUser(Sample.OtherPatientId));
         Encounters.GetByPatientAsync(Arg.Any<string>()).Returns([]);

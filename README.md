@@ -75,7 +75,7 @@ Roles: **Patient, Doctor, Receptionist, Pharmacist, Admin**, plus automated back
 | F9 | Lab Test Ordering & Result Review | Ordered → Sample Collected → Result Uploaded → Reviewed; PDF/image upload with type and size validation; outside reports uploaded by patients go to doctor review; access checked by F12. | 3 | Not started |
 | F10 | Queue & Token Management | Token at check-in; live queue position and estimated wait; emergency priority. | 1 | **Implemented; pending local verification** |
 | F11 | Visit Status Tracking | Booked → Confirmed → Checked-in → In Consultation → Completed / Cancelled / No-show; patient confirmation; automatic no-show 15 minutes after start for appointments not checked in. | 2 | **Core implemented; remaining transitions pending** |
-| F12 | Record Access Consent & Audit Log | Patient grants or revokes a doctor's access; every record view is checked and logged; the patient sees the log. | 2 | Not started |
+| F12 | Record Access Consent & Audit Log | Patient grants or revokes a doctor's access; every record view is checked and logged; the patient sees the log. | 2 | **Implemented; pending browser check** |
 | F13 | Patient Feedback & Ratings | Only after a Completed visit; one review per visit; admin moderation; doctor's average rating recalculated. | 4 | Not started |
 | F14 | Appointment Confirmation & Reminders | A 24 h reminder asks the patient to confirm; unconfirmed 2 h before the start → auto-cancel and slot to waitlist (F5); reminders cancelled when the appointment changes; in-app inbox. | 3 | Not started |
 
@@ -472,7 +472,7 @@ Collection and class names are suggestions from the team's class diagram.
 | F3, F14 | Does an automatic cancellation for not confirming count towards the booking block? |
 | F14 | What happens to appointments booked less than 24 h or less than 2 h ahead? |
 | F11 | Which roles may make each remaining transition (cancellation and doctor-side status changes)? |
-| F12 | Does a doctor need consent before the first visit? Is there an emergency override? |
+| F12 | Resolved: an appointment gives access automatically, the patient can revoke it at any time, and an emergency override needs a written reason and is always logged. |
 | F9 | Who collects samples and uploads results (there is no lab role)? Which file size limit? |
 | F10 | How is the estimated wait calculated? Who may mark an emergency? |
 | F5 | Resolved with defaults: wait for one doctor on one fully booked day; a missed or declined offer leaves the line; patients who cannot book are skipped but keep their place; no offer unless the full 15 minutes end before the start; patients only. |
@@ -504,6 +504,7 @@ Controllers/            C – thin: check role and input, call a service, return
   HealthRecordController.cs F8: patient search, record, visits, medical history
   AvailabilityController.cs F1: weekly schedules, slot generation; F2: remove a day or a weekly schedule
   AppointmentController.cs  F2: choose patient / doctor / slot, book, my appointments, doctor schedule
+  RecordAccessController.cs F12: consent page and access log (patient), emergency form (doctor)
   WaitlistController.cs     F5: join, place in line, accept / decline an offer
   DoctorSearchController.cs F4: filter doctors, earliest slot, "book earliest"
   MedicineController.cs, InventoryController.cs, PharmacistManagementController.cs   F15: catalog, stock, who works where
@@ -516,6 +517,7 @@ Models/                 M – MongoDB documents
   ClinicalCodes.cs                   ICD-10 validation shared by forms and services
   AvailabilityTemplate.cs, Slot.cs   F1 weekly schedule and bookable slot
   Appointment.cs, AppointmentStatus.cs  F2 booking (all F11 statuses defined)
+  AccessConsent.cs, AccessLog.cs     F12 decision per patient and doctor; one entry per record view
   WaitlistEntry.cs                   F5 one patient waiting for one doctor on one day
   DoctorSearch.cs                    F4 search criteria and results (not stored)
   Medicine, InventoryBatch, StockSetting, PharmacistProfile   F15
@@ -534,7 +536,8 @@ ViewComponents/         CancellationNoticesViewComponent (unread cancellations, 
 Services/               M – business rules
   AuthService               login rules, lockout
   HealthRecordService       every F8 rule (24-hour edit window, validation, duplicates, timeline)
-  RecordAccessPolicy        who may see a record (replaced by F12 consent later)
+  RecordAccessPolicy        F12: decides who may see a record and logs every decision
+  RecordAccessService       F12: grant, revoke, access log, emergency request
   AvailabilityService, AvailabilityManagementService   F1 rules
   AppointmentService        every F2 rule (open future slot, approved doctor, block, one per doctor per day, overlaps)
   BookingRules              F2 rules 2–5, shared by a normal booking and an accepted waitlist offer (F5)
@@ -575,12 +578,11 @@ Request flow (F8, saving a visit): `VisitForm.cshtml` → `HealthRecordControlle
 
 | Role | Can |
 |---|---|
-| Doctor | Search patients, open any patient's record, record visits, add allergies / chronic conditions / surgeries, edit their own entries within 24 h, mark entries resolved |
+| Doctor | Search patients, open the records they have access to (F12), record visits, add allergies / chronic conditions / surgeries, edit their own entries within 24 h, mark entries resolved |
 | Patient | View their own record only (read-only) |
 | Receptionist, Pharmacist, Admin | No access to clinical records |
 
-Until F12 (consent) is built, `DefaultRecordAccessPolicy` lets any doctor open any patient's record. F12 will
-replace that class without changing `HealthRecordService`.
+Which doctors may open a record is decided by F12 (`ConsentRecordAccessPolicy`), see its section below.
 
 **Business rules** (all in `HealthRecordService`; the 24-hour rule is also enforced in the database update filter):
 1. Only the doctor who created a visit record can edit it, and only within **24 hours** of creating it; then it is locked.
@@ -669,7 +671,7 @@ replace that class without changing `HealthRecordService`.
     button. Booked and Held slots are greyed out ("Booked", "On hold"), and the patient's own booking is marked "Your booking".
     Removed (Blocked) slots are not listed.
 11. **Doctor sees who booked.** On **Appointments** the patient's name and a **Health record ›** button open
-    `/HealthRecord/Record/{patientId}` (F8). F8's `DefaultRecordAccessPolicy` already lets any doctor read any record.
+    `/HealthRecord/Record/{patientId}` (F8). The appointment gives the doctor access (F12), unless the patient revoked it.
 
 **Removing a day or a schedule** (`ScheduleChangeService`, doctors only, own schedule only):
 - **Remove day** (My availability → Upcoming days, or **Remove this day** on Appointments): every Open/Held slot that day is
@@ -730,7 +732,7 @@ B11–B16 were run the same way (53 checks passed).
 | How far ahead may patients book? | The 14 days F1 generates (`AppointmentService.BookingWindowDays`) |
 | May a Receptionist book for any patient? | Yes: Receptionists are not linked to a hospital yet |
 | Is the doctor notified of every booking? | Yes, in-app |
-| Should only doctors a patient booked see their health record? | Not yet: any doctor can (F8 policy); F12 could restrict it |
+| Should only doctors a patient booked see their health record? | Yes, since F12: an appointment or the patient's consent is needed |
 | When a doctor removes a day, are patients told by email/SMS too? | In-app notice only (F10 adds other channels) |
 
 ## F4 – Smart Doctor Search & Earliest-Slot Finder
@@ -931,6 +933,40 @@ After applying the F10 patch, verify these in the browser against a MongoDB repl
 | Q12 | Doctor | Remove a day containing CheckedIn/InConsultation appointments. | In-progress appointments are not cancelled by schedule removal. |
 
 **F10 defaults:** check-in opens exactly 60 minutes before the appointment and remains available until the end of that Dhaka clinic day; walk-ins are not included. Estimated wait is the number of waiting patients ahead multiplied by the checked-in appointment's slot duration. The next patient has position and estimated wait of zero. Receptionists can set emergency priority at check-in or from the check-in queue; doctors can change it while the patient is waiting.
+
+## F12 – Record Access Consent & Audit Log
+
+**Who may open a record** (`ConsentRecordAccessPolicy`, checked on every request, first match wins):
+
+1. The patient, their own record only. Receptionists, pharmacists and admins never.
+2. A doctor the patient **granted** access.
+3. A doctor with an **appointment** that was not cancelled or missed (completed ones count), if the patient has not decided about them.
+4. A doctor who requested **emergency access** in the last hour, even after a revocation. Revoking again ends it.
+
+A revocation stays until the patient grants access again; a new appointment does not undo it. It also stops the treating doctor
+from editing the visit or its prescription.
+
+**Emergency access** needs an active, Approved doctor and a reason of 10–500 characters. The patient is notified.
+
+**The log** (`accessLogs`) gets one entry per request for each record opened or refused. If the entry cannot be saved, the
+record is not shown. The app has no way to change or delete entries. Patients see entries by everybody else; their own views are
+stored but not listed, and another patient who tried a link is not named. A pharmacist filling a prescription with the
+patient's code (F19) is not a record view and is not logged here.
+
+**Walk-in patients** without an appointment must grant access first, or the doctor uses the emergency form.
+
+### Test cases (manual)
+
+| ID | Role | Action | Expected result |
+|---|---|---|---|
+| A1 | doctor@ | Open the demo patient's record | Opens: consent is seeded |
+| A2 | rafiq@ (no appointment) | Open the same record | 403 with "Request emergency access" |
+| A3 | Patient | Open **Record access** | A1 is "Allowed", A2 is "Refused" in the log |
+| A4 | Patient | Give Dr. Rafiq access, then remove it while his page is open | He can open the record; his next click is refused |
+| A5 | rafiq@ | Request emergency access with the reason "short", then with a full reason | Refused; then the record opens for 1 hour |
+| A6 | Patient | Check notifications and the log | Notified; the log shows the reason |
+| A7 | Patient | Book an appointment with Dr. Mushfiq | He can open the record; after cancelling he cannot |
+| A8 | Doctor, Admin | Open `/RecordAccess` | Access denied |
 
 ## F15–F20 – Prescription & Pharmacy (Module 3)
 

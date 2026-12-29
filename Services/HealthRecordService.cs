@@ -67,7 +67,7 @@ public class HealthRecordService : IHealthRecordService
         if (patient is null || patient.Role != Role.Patient)
             return RecordResult<User>.Fail(RecordOutcome.NotFound, "Patient not found.");
 
-        if (!await _access.CanViewAsync(actor, patientId))
+        if (!await _access.CanViewAsync(actor, patientId, RecordArea.HealthRecord))
             return RecordResult<User>.Fail(RecordOutcome.AccessDenied, "You do not have access to this patient's record.");
 
         return RecordResult<User>.Ok(patient);
@@ -106,7 +106,7 @@ public class HealthRecordService : IHealthRecordService
         if (encounter is null)
             return RecordResult<Encounter>.Fail(RecordOutcome.NotFound, "Visit record not found.");
 
-        if (!await _access.CanViewAsync(actor, encounter.PatientId))
+        if (!await _access.CanViewAsync(actor, encounter.PatientId, RecordArea.Visit))
             return RecordResult<Encounter>.Fail(RecordOutcome.AccessDenied, "You do not have access to this patient's record.");
 
         return RecordResult<Encounter>.Ok(encounter);
@@ -121,7 +121,7 @@ public class HealthRecordService : IHealthRecordService
         if (item is null)
             return RecordResult<MedicalHistoryItem>.Fail(RecordOutcome.NotFound, "History entry not found.");
 
-        if (!await _access.CanViewAsync(actor, item.PatientId))
+        if (!await _access.CanViewAsync(actor, item.PatientId, RecordArea.HistoryEntry))
             return RecordResult<MedicalHistoryItem>.Fail(RecordOutcome.AccessDenied, "You do not have access to this patient's record.");
 
         return RecordResult<MedicalHistoryItem>.Ok(item);

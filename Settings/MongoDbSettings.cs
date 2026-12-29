@@ -45,5 +45,7 @@ public class MongoDbSettings
     public string PharmacistProfilesCollectionName { get; set; } = "pharmacistProfiles";
     public string PrescriptionsCollectionName { get; set; } = "prescriptions";
     public string DrugInteractionsCollectionName { get; set; } = "drugInteractions";
+    public string AccessConsentsCollectionName { get; set; } = "accessConsents";
+    public string AccessLogsCollectionName { get; set; } = "accessLogs";
     public string PharmacyOrdersCollectionName { get; set; } = "pharmacyOrders";
 }

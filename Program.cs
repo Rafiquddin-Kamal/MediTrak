@@ -83,7 +83,9 @@ builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
 
 // F8 – Patient Health Record & Medical History
 builder.Services.AddSingleton(TimeProvider.System);   // injectable clock, so the 24-hour rule can be unit-tested
-builder.Services.AddScoped<IRecordAccessPolicy, DefaultRecordAccessPolicy>();   // replaced by F12 (consent)
+builder.Services.AddScoped<IRecordAccessPolicy, ConsentRecordAccessPolicy>();   // F12: consent and access log; one decision per request
+builder.Services.AddScoped<IRecordAccessRepository, RecordAccessRepository>();
+builder.Services.AddScoped<IRecordAccessService, RecordAccessService>();
 builder.Services.AddScoped<IHealthRecordService, HealthRecordService>();
 
 // Display times in the clinic's time zone (stored in UTC).

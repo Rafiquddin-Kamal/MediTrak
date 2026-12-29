@@ -12,6 +12,11 @@
                 <h1 class="h4 mb-3">@ViewData["Title"]</h1>
                 <p class="text-muted">@Model</p>
                 <a class="btn btn-primary" asp-controller="@backController" asp-action="Index">@backLabel</a>
+                @if (ViewData["EmergencyPatientId"] is string patientId)
+                {
+                    <p class="small text-muted mt-4 mb-2">Ask the patient to give you access under “Record access”. If they need urgent care and cannot:</p>
+                    <a class="btn btn-outline-danger" asp-controller="RecordAccess" asp-action="Emergency" asp-route-patientId="@patientId">Request emergency access</a>
+                }
             </div>
         </div>
     </div>

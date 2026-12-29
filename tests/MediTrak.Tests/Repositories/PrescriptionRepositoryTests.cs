@@ -93,7 +93,7 @@ public sealed class PrescriptionRepositoryTests(MongoFixture fixture)
         (allergy.Id, allergy.PatientId) = (null, _patient);
         await history.CreateAsync(allergy);
         var records = new HealthRecordService(Substitute.For<IUserRepository>(), Substitute.For<IEncounterRepository>(), history,
-            new DefaultRecordAccessPolicy(), new FixedClock(Sample.Now), new ClinicTime("Asia/Dhaka"));
+            new RoleOnlyAccessPolicy(), new FixedClock(Sample.Now), new ClinicTime("Asia/Dhaka"));
         var safety = new PrescriptionSafetyService(records, new DrugInteractionRepository(fixture.Context));
         Medicine[] medicines = [new() { Id = Sample.ItemId, GenericName = "Amoxicillin", BrandName = "Moxacil", DrugGroup = "PENICILLIN" }];
 

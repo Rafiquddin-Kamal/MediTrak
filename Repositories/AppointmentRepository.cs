@@ -115,6 +115,10 @@ public sealed class AppointmentRepository : IAppointmentRepository
         return flagged;
     }
 
+    public Task<bool> HasWithDoctorAsync(string patientId, string doctorId) =>
+        _appointments.Find(a => a.PatientId == patientId && a.DoctorId == doctorId &&
+            a.Status != AppointmentStatus.Cancelled && a.Status != AppointmentStatus.NoShow).AnyAsync();
+
     public Task<List<Appointment>> GetActiveBySlotIdsAsync(IEnumerable<string> slotIds)
     {
         var ids = slotIds.Distinct().ToList();

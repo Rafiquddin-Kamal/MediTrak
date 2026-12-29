@@ -37,6 +37,9 @@
                     <a class="sidebar-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "HealthRecord" ? "active" : "")" asp-controller="HealthRecord" asp-action="Index">
                         <span class="nav-symbol">♡</span><span>My health record</span>
                     </a>
+                    <a class="sidebar-link @(currentController == "RecordAccess" ? "active" : "")" asp-controller="RecordAccess" asp-action="Index">
+                        <span class="nav-symbol">⚿</span><span>Record access</span>
+                    </a>
                     <a class="sidebar-link @(currentController == "Prescription" ? "active" : "")" asp-controller="Prescription" asp-action="Index">
                         <span class="nav-symbol">℞</span><span>My prescriptions</span>
                     </a>

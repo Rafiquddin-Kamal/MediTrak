@@ -132,6 +132,12 @@ public class MongoDbContext
     public IMongoCollection<PharmacyOrder> PharmacyOrders =>
         Database.GetCollection<PharmacyOrder>(_settings.PharmacyOrdersCollectionName);
 
+    public IMongoCollection<AccessConsent> AccessConsents =>
+        Database.GetCollection<AccessConsent>(_settings.AccessConsentsCollectionName);
+
+    public IMongoCollection<AccessLog> AccessLogs =>
+        Database.GetCollection<AccessLog>(_settings.AccessLogsCollectionName);
+
     public IMongoCollection<DoctorLeaveCase> DoctorLeaveCases =>
         Database.GetCollection<DoctorLeaveCase>("doctorLeaveCases");
 
